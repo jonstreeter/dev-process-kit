@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 SPEC_STATUSES = {
@@ -25,6 +27,7 @@ LINK_RE = re.compile(r"^\*\*(Spec|Plan):\*\*\s*(.+?)\s*$")
 BACKTICK_PATH_RE = re.compile(r"`(docs/dev/[^`]+\.md)`")
 HEADER_LIMIT = 24
 CONTRACT_REGISTRY = "docs/dev/contracts.json"
+PREFLIGHT_RECEIPT = ".sdd/preflight-receipt.json"
 DOMAIN_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 CURRENT_SPEC_STATUSES = {"Draft", "In Review", "Approved for implementation"}
 AUTHORITY_ROLES = {"contract", "refines", "context"}
@@ -225,8 +228,14 @@ def _validate_archive_required(
 
 def _validate_harnesses(root: Path, repository_files: set[str]) -> list[Violation]:
     violations: list[Violation] = []
+    # Harness directories may hold pointers, never copies of the process.
+    # See docs/dev/harnesses/README.md for the layering rule this enforces.
     forbidden_parts = {
         ".kilo/agents",
+        ".kilocode/agents",
+        ".roo/agents",
+        ".claude/agents",
+        ".claude/skills",
     }
     for relative in sorted(repository_files):
         if not (root / relative).is_file():
@@ -281,19 +290,58 @@ def _authority_status(path: Path) -> str | None:
     return None
 
 
+@lru_cache(maxsize=None)
+def _glob_regex(pattern: str) -> re.Pattern[str]:
+    """Compile a repo-relative glob into an anchored regex.
+
+    ``**`` is recursive (crosses ``/``), ``*`` and ``?`` are not. Python's
+    ``PurePosixPath.match`` treats ``**`` as a single segment, which silently
+    unmapped every nested file under a governed domain; this does not.
+    """
+    out: list[str] = []
+    index = 0
+    while index < len(pattern):
+        char = pattern[index]
+        if pattern.startswith("**/", index):
+            out.append("(?:.*/)?")
+            index += 3
+        elif pattern.startswith("**", index):
+            out.append(".*")
+            index += 2
+        elif char == "*":
+            out.append("[^/]*")
+            index += 1
+        elif char == "?":
+            out.append("[^/]")
+            index += 1
+        else:
+            out.append(re.escape(char))
+            index += 1
+    return re.compile(f"^{''.join(out)}$")
+
+
+def path_matches(candidate: str, pattern: str) -> bool:
+    """True when repo-relative *candidate* is governed by *pattern*."""
+    return bool(_glob_regex(pattern).fullmatch(candidate.strip("/")))
+
+
 def _pattern_samples(pattern: str) -> set[str]:
-    samples = {pattern.replace("**", "sample/item").replace("*", "sample")}
-    if "*" in pattern:
-        samples.add(pattern.replace("**", "sample").replace("*", "connected_sample"))
+    """Concrete probe paths a pattern could plausibly govern."""
+    samples = set()
+    for deep in ("sample/item", "sample", ""):
+        candidate = pattern.replace("**", deep).replace("*", "sample")
+        candidate = re.sub(r"/{2,}", "/", candidate).strip("/")
+        if candidate:
+            samples.add(candidate)
     return samples
 
 
 def _patterns_overlap(left: str, right: str) -> bool:
-    candidates = _pattern_samples(left) | _pattern_samples(right)
-    return any(
-        PurePosixPath(candidate).match(left) and PurePosixPath(candidate).match(right)
-        for candidate in candidates
-    )
+    """Heuristic: two globs overlap if either's probe paths match the other."""
+    for candidate in _pattern_samples(left) | _pattern_samples(right):
+        if path_matches(candidate, left) and path_matches(candidate, right):
+            return True
+    return False
 
 
 def validate_contract_registry(
@@ -503,19 +551,39 @@ def _normalize_candidate(root: Path, value: str | Path) -> str:
     return text.removeprefix("./")
 
 
+class ContractRegistryError(RuntimeError):
+    """The registry exists but cannot be trusted to answer a preflight query.
+
+    Callers must fail closed on this. Returning "no mapped contract" for a
+    malformed registry silently disables every gate built on top of it.
+    """
+
+    def __init__(self, violations: list[Violation]) -> None:
+        super().__init__("; ".join(v.format() for v in violations))
+        self.violations = violations
+
+
 def preflight_paths(root: Path, paths: list[str | Path]) -> list[dict[str, Any]]:
+    """Return the contract domains governing *paths*.
+
+    Raises ContractRegistryError if the registry is present but invalid.
+    An absent registry is a legitimate "not adopted yet" state and returns [].
+    """
     registry, violations = load_contract_registry(root)
-    if violations or registry is None:
+    if violations:
+        raise ContractRegistryError(violations)
+    if registry is None:
         return []
+    structural = validate_contract_registry(root, registry)
+    if structural:
+        raise ContractRegistryError(structural)
     normalized = list(dict.fromkeys(_normalize_candidate(root, path) for path in paths))
     matches: list[dict[str, Any]] = []
     for domain in registry["domains"]:
         matched = [
             candidate
             for candidate in normalized
-            if any(
-                PurePosixPath(candidate).match(pattern) for pattern in domain["paths"]
-            )
+            if any(path_matches(candidate, pattern) for pattern in domain["paths"])
         ]
         if matched:
             matches.append(
@@ -527,6 +595,67 @@ def preflight_paths(root: Path, paths: list[str | Path]) -> list[dict[str, Any]]
                 }
             )
     return matches
+
+
+def _authority_digest(root: Path, authority_path: str) -> str:
+    """Content hash of an authority, so edits to it invalidate old receipts."""
+    try:
+        data = (root / authority_path).read_bytes()
+    except OSError:
+        return "missing"
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+def required_authorities(domains: list[dict[str, Any]]) -> list[str]:
+    """Authority paths a mapped edit must have surfaced, in registry order."""
+    seen: dict[str, None] = {}
+    for domain in domains:
+        for authority in domain["authorities"]:
+            if authority["role"] in {"contract", "refines"}:
+                seen.setdefault(authority["path"], None)
+    return list(seen)
+
+
+def record_preflight(root: Path, domains: list[dict[str, Any]]) -> None:
+    """Write the receipt proving these authorities were surfaced to the agent.
+
+    Harness-neutral by construction: the receipt is produced by running the
+    preflight command, which every harness and every human can run.
+    """
+    if not domains:
+        return
+    path = root / PREFLIGHT_RECEIPT
+    try:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(existing, dict):
+            existing = {}
+    except (OSError, json.JSONDecodeError):
+        existing = {}
+    for authority in required_authorities(domains):
+        existing[authority] = _authority_digest(root, authority)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(existing, indent=2, sort_keys=True), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def outstanding_authorities(root: Path, domains: list[dict[str, Any]]) -> list[str]:
+    """Required authorities with no current receipt (never read, or changed since)."""
+    required = required_authorities(domains)
+    if not required:
+        return []
+    try:
+        receipt = json.loads((root / PREFLIGHT_RECEIPT).read_text(encoding="utf-8"))
+        if not isinstance(receipt, dict):
+            receipt = {}
+    except (OSError, json.JSONDecodeError):
+        receipt = {}
+    return [
+        authority
+        for authority in required
+        if receipt.get(authority) != _authority_digest(root, authority)
+    ]
 
 
 def _print_preflight(domains: list[dict[str, Any]]) -> None:
@@ -599,6 +728,153 @@ def impact_repository(
     return domains, []
 
 
+# --------------------------------------------------------------------------
+# status / progress — harness-neutral session state and tracker gate.
+# Any harness (or a human) runs these; nothing here is tool-specific.
+# --------------------------------------------------------------------------
+
+TRACKER_ROW_RE = re.compile(r"^\|\s*\d+\s*\|.*\|\s*([^|]+?)\s*\|\s*$")
+STATUS_SYMBOLS = {"todo": "☐", "wip": "▶", "done": "✅", "blocked": "⛔"}
+
+
+def _git(root: Path, *args: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", *args], cwd=root, check=True, capture_output=True, text=True
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return ""
+    return result.stdout
+
+
+def plan_progress(path: Path) -> dict[str, int]:
+    """Count task-tracker rows by status symbol."""
+    counts = {key: 0 for key in STATUS_SYMBOLS}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        match = TRACKER_ROW_RE.match(line.rstrip())
+        if not match:
+            continue
+        cell = match.group(1)
+        for key, symbol in STATUS_SYMBOLS.items():
+            if symbol in cell:
+                counts[key] += 1
+                break
+    return counts
+
+
+def _handoff_notes(root: Path) -> list[str]:
+    notes = [
+        _relative(path, root)
+        for path in sorted((root / "docs" / "dev" / "handoffs").glob("*.md"))
+        if path.name != "_TEMPLATE.md"
+    ]
+    notes += [
+        _relative(path, root) for path in sorted((root / "docs").glob("handoff-*.md"))
+    ]
+    return sorted(notes)
+
+
+def repository_status(root: Path) -> dict[str, Any]:
+    """Everything a fresh session needs to resume without re-reading the repo."""
+    root = root.resolve()
+    active_specs = []
+    for path in _markdown_files(root, "specs"):
+        if "/archive/" in _relative(path, root):
+            continue
+        _, status = _validate_status(root, path, SPEC_STATUSES)
+        active_specs.append({"path": _relative(path, root), "status": status})
+    active_plans = []
+    for path in _markdown_files(root, "plans"):
+        if "/archive/" in _relative(path, root):
+            continue
+        _, status = _validate_status(root, path, PLAN_STATUSES)
+        active_plans.append(
+            {
+                "path": _relative(path, root),
+                "status": status,
+                "tasks": plan_progress(path),
+            }
+        )
+    dirty = [line[3:] for line in _git(root, "status", "--porcelain").splitlines()]
+    return {
+        "branch": _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip(),
+        "specs": active_specs,
+        "plans": active_plans,
+        "handoffs": _handoff_notes(root),
+        "uncommitted": dirty,
+    }
+
+
+def _print_status(state: dict[str, Any]) -> None:
+    print(f"BRANCH {state['branch'] or '(unknown)'}")
+    if state["handoffs"]:
+        print("\nHANDOFF NOTES (read the newest first)")
+        for note in state["handoffs"][-3:]:
+            print(f"  {note}")
+    if state["plans"]:
+        print("\nACTIVE PLANS (the tracker is the source of truth for progress)")
+        for plan in state["plans"]:
+            tasks = plan["tasks"]
+            total = sum(tasks.values())
+            summary = f"{tasks['done']}/{total} done" if total else "no tracker rows"
+            extra = f", {tasks['blocked']} blocked" if tasks["blocked"] else ""
+            print(f"  [{plan['status']}] {plan['path']} - {summary}{extra}")
+    if state["specs"]:
+        print("\nACTIVE SPECS")
+        for spec in state["specs"]:
+            print(f"  [{spec['status']}] {spec['path']}")
+    if not (state["plans"] or state["specs"] or state["handoffs"]):
+        print("\nNo active SDD artifacts. Small change? Build and verify directly.")
+    if state["uncommitted"]:
+        print(f"\nUNCOMMITTED {len(state['uncommitted'])} path(s)")
+        for entry in state["uncommitted"][:10]:
+            print(f"  {entry}")
+        if len(state["uncommitted"]) > 10:
+            print(f"  ... {len(state['uncommitted']) - 10} more")
+
+
+def progress_gate(root: Path, strict: bool) -> tuple[list[str], list[Violation]]:
+    """Remind (or require) that an in-progress plan is updated alongside code.
+
+    Advisory by default: a blocking gate that misfires teaches people to bypass
+    the hook, and bypassing is the thing this kit exists to prevent.
+    """
+    root = root.resolve()
+    staged = [
+        line.strip()
+        for line in _git(root, "diff", "--cached", "--name-only").splitlines()
+        if line.strip()
+    ]
+    if not staged:
+        return [], []
+    code_changes = [
+        path
+        for path in staged
+        if not path.startswith("docs/") and not path.endswith(".md")
+    ]
+    if not code_changes:
+        return [], []
+    stale: list[str] = []
+    for path in _markdown_files(root, "plans"):
+        relative = _relative(path, root)
+        if "/archive/" in relative:
+            continue
+        _, status = _validate_status(root, path, PLAN_STATUSES)
+        if status == "In progress" and relative not in staged:
+            stale.append(relative)
+    if not stale or not strict:
+        return stale, []
+    return stale, [
+        Violation(
+            plan,
+            1,
+            "stale-plan-tracker",
+            "in-progress plan not updated alongside staged code changes",
+        )
+        for plan in stale
+    ]
+
+
 def validate_repository(root: Path) -> list[Violation]:
     root = root.resolve()
     repository_files = _repository_files(root)
@@ -636,7 +912,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["validate", "preflight", "impact"],
+        choices=["validate", "preflight", "impact", "status", "progress"],
         default="validate",
     )
     parser.add_argument("paths", nargs="*")
@@ -645,42 +921,70 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--ack-file", type=Path)
     parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="progress: fail instead of reminding when a tracker looks stale",
+    )
+    parser.add_argument(
         "--root", type=Path, default=Path(__file__).resolve().parents[1]
     )
     args = parser.parse_args(argv)
+    root = args.root.resolve()
+
+    if args.command == "status":
+        state = repository_status(root)
+        if args.json:
+            print(json.dumps(state, sort_keys=True))
+        else:
+            _print_status(state)
+        return 0
+
+    if args.command == "progress":
+        stale, violations = progress_gate(root, args.strict)
+        for plan in stale:
+            label = "STALE" if violations else "REMINDER"
+            print(f"{label} {plan}: in progress, but not updated with this commit.")
+        for violation in violations:
+            print(violation.format())
+        return 1 if violations else 0
+
     if args.command == "preflight":
         if not args.paths:
             parser.error("preflight requires at least one path")
-        registry, registry_violations = load_contract_registry(args.root.resolve())
-        if registry is None or registry_violations:
-            for violation in registry_violations:
+        try:
+            domains = preflight_paths(root, args.paths)
+        except ContractRegistryError as error:
+            for violation in error.violations:
                 print(violation.format())
+            print("Contract registry is unusable; fix it before editing mapped code.")
             return 1
-        violations = validate_contract_registry(args.root.resolve(), registry)
-        if violations:
-            for violation in sorted(set(violations)):
-                print(violation.format())
-            return 1
-        domains = preflight_paths(args.root.resolve(), args.paths)
+        record_preflight(root, domains)
         if args.json:
             print(json.dumps({"domains": domains}, sort_keys=True))
         else:
             _print_preflight(domains)
         return 0
+
     if args.command == "impact":
         if not args.base:
             parser.error("impact requires --base REF")
         acknowledgement = ""
-        if args.ack_file:
+        if args.ack_file and args.ack_file.exists():
             acknowledgement = args.ack_file.read_text(encoding="utf-8-sig")
-        domains, violations = impact_repository(
-            args.root.resolve(), args.base, args.head, acknowledgement
-        )
+        try:
+            domains, violations = impact_repository(
+                root, args.base, args.head, acknowledgement
+            )
+        except ContractRegistryError as error:
+            for violation in error.violations:
+                print(violation.format())
+            return 1
         _print_preflight(domains)
         for violation in violations:
             print(violation.format())
         return 1 if violations else 0
-    violations = validate_repository(args.root)
+
+    violations = validate_repository(root)
     for violation in violations:
         print(violation.format())
     if violations:

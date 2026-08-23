@@ -1,6 +1,6 @@
 # Workflow: review-prd
 
-> **Harness-neutral workflow.** Run all six adversarial specialist lenses against a PRD or spec to surface risks before development begins. In Claude this is the `review-prd` skill (and can spawn subagents); in other harnesses, apply each lens inline unless the user explicitly asks for parallel agents.
+> **Harness-neutral workflow.** Run every adversarial specialist lens against a PRD or spec to surface risks before development begins. In Claude this is the `review-prd` skill (and can spawn subagents); in other harnesses, apply each lens inline unless the user explicitly asks for parallel agents.
 
 ## Instructions
 
@@ -18,7 +18,7 @@ For each lens:
 - Produce a focused findings section: specific objections, unvalidated assumptions, and what needs to be proven before the decision or design can be trusted
 - Label each finding with a severity: **BLOCKER**, **HIGH**, **MEDIUM**
 
-After all six have reported, produce a consolidated summary:
+After every lens has reported, produce a consolidated summary:
 - Top 3 blockers that must be resolved before development starts
 - Top 5 high-priority open questions
 - Suggested order of resolution

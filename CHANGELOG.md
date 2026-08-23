@@ -1,0 +1,77 @@
+# Changelog
+
+## Unreleased — harness-neutral hardening
+
+Restructures the kit around an explicit three-layer split (process / capability
+/ adapter) and fixes enforcement that was silently not running.
+
+### Fixed — enforcement that was quietly off
+
+- **Recursive globs.** `contracts.json` patterns were matched with
+  `PurePosixPath.match`, where `**` is not recursive. `src/widget/**` governed
+  `src/widget/api.py` but not `src/widget/routes/api.py`, so every file more
+  than one level deep in a mapped subsystem bypassed preflight, the pre-edit
+  hook, and the CI impact gate. Replaced with a real glob matcher.
+- **Fail-closed preflight.** An invalid or unreadable `contracts.json` returned
+  "no mapped contract", silently disabling every gate built on it. It now raises
+  and the hook denies the edit with the reason.
+- **A reachable unblock path.** The pre-edit gate keyed off an undocumented
+  `tool_input.contract_authorities_acknowledged` field that appeared in no
+  instruction file, so the first mapped edit deadlocked. Replaced with a
+  receipt written by `check_sdd_docs.py preflight` — a documented command any
+  harness or human can run. Receipts store an authority content hash, so
+  editing a spec forces a re-read.
+- **Deny reasons reach the model.** The hook returned its explanation as
+  `systemMessage` (shown to the user) rather than `permissionDecisionReason`.
+- **More write tools covered.** `MultiEdit` and `NotebookEdit` walked straight
+  through a gate that only matched `Edit|Write`.
+- **`--no-verify` guard no longer needs `jq`.** The shell version failed open
+  when `jq` was absent, which is most fresh Windows installs. Rewritten as
+  `scripts/sdd_bypass_guard.py`, which also catches `git commit -n`, `SKIP=`,
+  `HUSKY=0`, and `core.hooksPath` unsetting, and is callable from any harness.
+- **CI actually runs.** The workflow triggered on `branches: [main]` in a repo
+  whose default branch is `master`. Now runs on every push and PR, and the
+  contract-impact gate applies to direct pushes (acknowledgement read from
+  commit messages), not only PRs.
+- **Templates validate when copied.** The spec template shipped the status
+  *enum* as its status value and a `**Plan:**` path that could not exist yet,
+  so a freshly copied spec failed `validate` on two counts.
+- **Empty directories survive a clone.** `archive/` and `adr/` were created by
+  bootstrap and then dropped by git; they now carry `.gitkeep`.
+- **Bootstrap no longer clobbers `.claude/settings.json`.** That file also holds
+  permissions and env vars, so the documented "re-run with `-Force` to update"
+  path destroyed local config. Hooks are now merged.
+
+### Added
+
+- `docs/dev/harnesses/` — the layering contract, the four-item conformance
+  requirement every harness must meet, and one adapter note per tool.
+- `check_sdd_docs.py status` — harness-neutral session state (active plans with
+  tracker progress, newest handoffs, uncommitted surface).
+- `check_sdd_docs.py progress` — advisory pre-commit reminder when code lands
+  without touching an in-progress plan tracker.
+- Pointer adapters for Kilo (`.kilocode/rules/`), Roo (`.roo/rules/`), and
+  Cursor (`.cursor/rules/`).
+- `docs/dev/principles.md` — MSW and Ponytail moved out of the per-turn
+  instruction layer, loaded at the points where they apply.
+- Templates for ADRs and handoff notes.
+- `docs/dev/reviewers/writing-a-lens.md` — how to build lenses for a project's
+  own failure modes, which is where the value is.
+- Three tiers (patch / feature / durable) in `docs/dev/README.md`, so the full
+  ceremony stops applying to every change.
+- Secret scanning (gitleaks) in pre-commit and CI, plus standard footgun hooks.
+- An empty `project` CI job, so a bootstrapped repo does not silently ship with
+  no real tests in CI.
+- `bootstrap.py` — portable installer with `--dry-run` and a
+  `.dev-process-kit.json` revision stamp. `bootstrap.ps1` now wraps it.
+- Tests for the tripwire and the bypass guard; receipt-flow and fail-closed
+  tests for the contract hook.
+- `LICENSE` (MIT).
+
+### Changed
+
+- `AGENTS.md` cut roughly in half, reordered so project facts come first.
+- `plan-feature.md` now writes the plan template instead of a second, competing
+  plan format with no task tracker.
+- `review-prd.md` no longer claims six lenses while listing four.
+- `verify.md` includes the SDD validation step and starts from `status`.

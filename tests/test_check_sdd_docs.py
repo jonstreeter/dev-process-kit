@@ -480,3 +480,153 @@ def test_unknown_harness_is_enforced_only_by_git_registry_and_pr_body(tmp_path: 
         "Contract impact: none — unknown harness preserved the authority",
     )[1]
     assert acknowledged == []
+
+
+# ---------------------------------------------------------------------------
+# Glob semantics, status, and the fail-closed registry contract.
+# ---------------------------------------------------------------------------
+
+
+def _registry_repo(tmp_path):
+    authority = tmp_path / "docs/dev/specs/2026-08-23-widget-design.md"
+    authority.parent.mkdir(parents=True)
+    authority.write_text(
+        "# Widget\n\n**Status:** Draft\n**Plan:** _(not yet written)_\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "docs/dev/contracts.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "domains": [
+                    {
+                        "id": "widget",
+                        "summary": "Widget service.",
+                        "paths": ["src/widget/**"],
+                        "authorities": [
+                            {
+                                "path": "docs/dev/specs/2026-08-23-widget-design.md",
+                                "role": "contract",
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_double_star_is_recursive():
+    """`PurePosixPath.match` treats `**` as one segment; the registry must not."""
+    assert check_sdd_docs.path_matches("src/widget/api.py", "src/widget/**")
+    assert check_sdd_docs.path_matches("src/widget/routes/deep/api.py", "src/widget/**")
+    assert not check_sdd_docs.path_matches("src/other/api.py", "src/widget/**")
+
+
+def test_single_star_does_not_cross_directories():
+    assert check_sdd_docs.path_matches("src/a/b.py", "src/*/b.py")
+    assert not check_sdd_docs.path_matches("src/a/x/b.py", "src/*/b.py")
+
+
+def test_leading_double_star_matches_at_any_depth():
+    assert check_sdd_docs.path_matches("c.py", "**/c.py")
+    assert check_sdd_docs.path_matches("a/b/c.py", "**/c.py")
+
+
+def test_nested_path_preflights_to_its_domain(tmp_path):
+    root = _registry_repo(tmp_path)
+    domains = check_sdd_docs.preflight_paths(root, ["src/widget/routes/deep/api.py"])
+    assert [domain["id"] for domain in domains] == ["widget"]
+
+
+def test_absent_registry_is_not_an_error(tmp_path):
+    assert check_sdd_docs.preflight_paths(tmp_path, ["src/widget/api.py"]) == []
+
+
+def test_invalid_registry_raises_rather_than_returning_nothing(tmp_path):
+    root = _registry_repo(tmp_path)
+    (root / "docs/dev/contracts.json").write_text("{ broken", encoding="utf-8")
+    with pytest.raises(check_sdd_docs.ContractRegistryError):
+        check_sdd_docs.preflight_paths(root, ["src/widget/api.py"])
+
+
+def test_structurally_invalid_registry_raises(tmp_path):
+    root = _registry_repo(tmp_path)
+    (root / "docs/dev/contracts.json").write_text(
+        json.dumps({"version": 2, "domains": []}), encoding="utf-8"
+    )
+    with pytest.raises(check_sdd_docs.ContractRegistryError):
+        check_sdd_docs.preflight_paths(root, ["src/widget/api.py"])
+
+
+def test_receipt_round_trip(tmp_path):
+    root = _registry_repo(tmp_path)
+    domains = check_sdd_docs.preflight_paths(root, ["src/widget/api.py"])
+    assert check_sdd_docs.outstanding_authorities(root, domains)
+    check_sdd_docs.record_preflight(root, domains)
+    assert check_sdd_docs.outstanding_authorities(root, domains) == []
+
+
+def test_receipt_expires_when_the_authority_changes(tmp_path):
+    root = _registry_repo(tmp_path)
+    domains = check_sdd_docs.preflight_paths(root, ["src/widget/api.py"])
+    check_sdd_docs.record_preflight(root, domains)
+    authority = root / "docs/dev/specs/2026-08-23-widget-design.md"
+    authority.write_text(
+        authority.read_text(encoding="utf-8") + "\nNew rule.\n", encoding="utf-8"
+    )
+    assert check_sdd_docs.outstanding_authorities(root, domains) == [
+        "docs/dev/specs/2026-08-23-widget-design.md"
+    ]
+
+
+def test_plan_progress_counts_tracker_rows(tmp_path):
+    plan = tmp_path / "plan.md"
+    plan.write_text(
+        "| # | Task | Files | Size | Status |\n"
+        "| --- | --- | --- | --- | --- |\n"
+        "| 1 | a | `x` | S | ✅ done |\n"
+        "| 2 | b | `y` | M | ▶ in progress |\n"
+        "| 3 | c | `z` | L | ☐ todo |\n"
+        "| 4 | d | `w` | S | ⛔ blocked |\n",
+        encoding="utf-8",
+    )
+    assert check_sdd_docs.plan_progress(plan) == {
+        "done": 1,
+        "wip": 1,
+        "todo": 1,
+        "blocked": 1,
+    }
+
+
+def test_status_reports_active_artifacts(tmp_path):
+    root = _registry_repo(tmp_path)
+    plan = root / "docs/dev/plans/2026-08-23-widget.md"
+    plan.parent.mkdir(parents=True)
+    plan.write_text(
+        "# Widget\n\n**Status:** In progress\n"
+        "**Spec:** `docs/dev/specs/2026-08-23-widget-design.md`\n",
+        encoding="utf-8",
+    )
+    state = check_sdd_docs.repository_status(root)
+    assert [item["path"] for item in state["plans"]] == [
+        "docs/dev/plans/2026-08-23-widget.md"
+    ]
+    assert state["plans"][0]["status"] == "In progress"
+    assert [item["path"] for item in state["specs"]] == [
+        "docs/dev/specs/2026-08-23-widget-design.md"
+    ]
+
+
+def test_status_skips_archived_artifacts(tmp_path):
+    root = _registry_repo(tmp_path)
+    archived = root / "docs/dev/specs/archive/2026-01-01-old-design.md"
+    archived.parent.mkdir(parents=True)
+    archived.write_text(
+        "# Old\n\n**Status:** Shipped\n**Plan:** _(not yet written)_\n",
+        encoding="utf-8",
+    )
+    paths = [item["path"] for item in check_sdd_docs.repository_status(root)["specs"]]
+    assert all("archive" not in path for path in paths)

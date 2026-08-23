@@ -1,9 +1,11 @@
 # <Feature Name> — Design Spec
 
 **Date:** YYYY-MM-DD
-**Status:** Draft | In Review | Approved for implementation | Shipped | Superseded
+**Status:** Draft
+<!-- Draft | In Review | Approved for implementation | Shipped | Superseded -->
 **Owner:** <name>
-**Plan:** `docs/dev/plans/YYYY-MM-DD-<slug>.md` (create after this spec is approved)
+**Plan:** _(not yet written)_
+<!-- Replace with `docs/dev/plans/YYYY-MM-DD-<slug>.md` once the plan exists. -->
 **Scope:** <one or two sentences: what this does and, explicitly, what it does not touch.>
 
 ---

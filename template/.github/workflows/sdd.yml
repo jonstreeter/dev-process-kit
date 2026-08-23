@@ -1,9 +1,10 @@
-# SDD process gate: docs validation, contract-impact check, and enforcement-script tests.
+# The universal merge gate. Harness automation can be disabled, uninstalled, or
+# simply absent; this cannot be skipped from a workstation, so it is the only
+# enforcement the kit actually relies on.
 name: sdd
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -13,20 +14,57 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
+
       - name: Install test deps
         run: python -m pip install pytest
+
       - name: SDD documentation validation
         run: python scripts/check_sdd_docs.py validate
+
       - name: SDD script tests
         run: python -m pytest tests -q
-      - name: Contract-impact gate
+
+      # Secret scanning runs here too: a pre-commit hook only protects people
+      # who installed it.
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # Contract-impact acknowledgement. On a PR the ack comes from the PR body.
+      # On a direct push -- the normal solo-dev path -- it comes from the commit
+      # messages in the push, so pushing to the default branch is not a way to
+      # route around the gate.
+      - name: Contract-impact gate (pull request)
         if: github.event_name == 'pull_request'
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          printf '%s' "$PR_BODY" > pr-body.txt
-          # Fails when mapped contract paths changed without a "Contract impact:" line in the PR body.
-          python scripts/check_sdd_docs.py impact --base ${{ github.event.pull_request.base.sha }} --ack-file pr-body.txt
+          printf '%s' "$PR_BODY" > ack.txt
+          python scripts/check_sdd_docs.py impact \
+            --base ${{ github.event.pull_request.base.sha }} --ack-file ack.txt
+
+      - name: Contract-impact gate (push)
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        run: |
+          git log --format=%B ${{ github.event.before }}..${{ github.sha }} > ack.txt
+          python scripts/check_sdd_docs.py impact \
+            --base ${{ github.event.before }} --ack-file ack.txt
+
+  # ------------------------------------------------------------------------
+  # This project's own CI. The kit ships the job but not its contents: a
+  # bootstrapped repo should not silently have zero real tests in CI.
+  # Fill this in as the first thing after bootstrap.
+  # ------------------------------------------------------------------------
+  project:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project checks
+        run: |
+          echo "TODO: replace with this project's lint, typecheck, and tests."
+          echo "Keep the commands identical to AGENTS.md 'Canonical Commands'."

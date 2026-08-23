@@ -1,7 +1,8 @@
 # <Feature Name> — Implementation Plan
 
 **Date:** YYYY-MM-DD
-**Status:** Not started | In progress | Blocked | Done
+**Status:** Not started
+<!-- Not started | In progress | Blocked | Done -->
 **Spec:** `docs/dev/specs/YYYY-MM-DD-<slug>-design.md`
 
 ## Summary

@@ -1,70 +1,172 @@
 # Spec-Driven Development (harness-agnostic)
 
-This directory is the **single source of truth** for how features are designed, reviewed, and built in this project — independent of which AI coding tool (harness) you use. Claude Code, Codex, Kilo Code, Roo Code, Zoo Coder, Cursor, Aider, and any future harness all point back to the files here rather than carrying their own copies.
+This directory is the **single source of truth** for how features are designed,
+reviewed, and built in this project — independent of which tool is driving.
+Claude Code, Codex, Kilo Code, Roo Code, Cursor, Aider, any future harness, and
+a human with an editor all point back to the files here rather than carrying
+their own copies. How that layering is enforced is in
+[`harnesses/README.md`](harnesses/README.md).
 
 ## Layout
 
 ```
 docs/dev/
-  README.md              ← this file: the workflow + how harnesses wire in
-  reviewers/             ← adversarial + specialist review lenses (single source)
-  workflows/             ← task workflows: plan-feature, review-prd, verify, …
-  specs/                 ← design specs (dated), specs/_TEMPLATE.md, specs/archive/
-  plans/                 ← implementation plans (dated), plans/_TEMPLATE.md, plans/archive/
-  contracts.json         ← optional registry mapping code paths to governing authorities
+  README.md              ← this file: the workflow
+  principles.md          ← how to work: necessity test + laziness ladder
+  harnesses/             ← one thin adapter per tool; the layering rules
+  reviewers/             ← adversarial + specialist review lenses
+  workflows/             ← task workflows: plan-feature, review-prd, verify
+  specs/                 ← design specs (dated), _TEMPLATE.md, archive/
+  plans/                 ← implementation plans (dated), _TEMPLATE.md, archive/
+  adr/                   ← architecture decision records, _TEMPLATE.md
+  handoffs/              ← mid-flight state notes, _TEMPLATE.md
+  contracts.json         ← optional registry mapping code paths to authorities
 ```
 
-Handoff notes live at `docs/handoff-YYYY-MM-DD-topic.md` (flat under `docs/`).
+## Start here, every session
 
-## The flow
+```
+python scripts/check_sdd_docs.py status
+```
 
-Each non-trivial feature moves through these stages. Small changes can skip straight to build.
+Prints active plans with tracker progress, the newest handoff notes, and the
+uncommitted surface. It is the same command for every harness, and it replaces
+re-reading the repo to work out where things stand.
 
-1. **Spec** — Write a design spec from [`specs/_TEMPLATE.md`](specs/_TEMPLATE.md) as `specs/YYYY-MM-DD-<slug>-design.md`. Captures motivation, tenets, data flow, contracts, and out-of-scope. Status starts `Draft`. Until a plan exists, use the exact header `**Plan:** _(not yet written)_`; replace it with the canonical repository path when planning begins.
-2. **Spec adversarial review** — Run [`workflows/review-prd.md`](workflows/review-prd.md) against the spec. Resolve BLOCKERs before planning and record decisions in the spec. This review does not complete the spec-and-plan request because the plan does not exist yet.
-3. **Plan** — Run [`workflows/plan-feature.md`](workflows/plan-feature.md) and write `plans/YYYY-MM-DD-<slug>.md` from [`plans/_TEMPLATE.md`](plans/_TEMPLATE.md). The plan's task table is the source of truth for progress.
-4. **Final adversarial review gate** — Run [`workflows/review-prd.md`](workflows/review-prd.md) against the completed spec and plan together. Resolve every finding required by the requested outcome in the artifacts and record the review in both documents. A harness must not call, mark, or present a requested spec or plan as complete before this gate passes.
-5. **Build** — Execute the plan tasks in order, updating the tracker as you go. Keep changes scoped to the current task; verify before starting the next.
-6. **Verify** — Run [`workflows/verify.md`](workflows/verify.md).
-7. **Handoff** — If a task is left unfinished, write `docs/handoff-YYYY-MM-DD-topic.md` with status, next step, exact paths, and verification state.
-8. **Archive** — On completion, move the spec and plan into their respective `archive/` folders, update the spec `Status` to `Shipped` and plan `Status` to `Done`, and fix both header cross-links to their new `archive/` paths in the same change.
+## Three tiers — most work is not tier 3
 
-Run `python scripts/check_sdd_docs.py` after changing SDD artifacts. CI applies the same offline validation to every push and pull request.
+The flow below is the full ceremony. Applying it to everything is how a process
+gets abandoned. Pick the tier by **blast radius**, never by line count.
+
+| Tier | When | What it requires |
+| --- | --- | --- |
+| **1. Patch** | Contained in one component, obvious rollback, no contract touched | Build → verify. No documents. |
+| **2. Feature** | New user-facing behavior, several files, still inside known boundaries | Plan → build → verify. Spec optional. |
+| **3. Durable** | Crosses subsystems, changes a contract, or touches tenancy/auth/storage-of-record | The full flow below, including the review gate. |
+
+You do not choose the tier once and stop thinking. The **escalation tripwire**
+(below) is the promotion rule: it fires mid-work, most often during testing,
+and moves a tier-1 task to tier 3 when the real cause turns out to be
+structural. Promotion is expected and is not a planning failure.
+
+Default to the lowest tier that honestly fits. If two tiers seem to fit, the
+tripwire conditions decide.
+
+## The flow (tier 3)
+
+1. **Spec** — write from [`specs/_TEMPLATE.md`](specs/_TEMPLATE.md) as
+   `specs/YYYY-MM-DD-<slug>-design.md`. Captures motivation, tenets, data flow,
+   contracts, and out-of-scope. Status starts `Draft`, and `**Plan:**` stays
+   `_(not yet written)_` until a plan exists.
+2. **Spec adversarial review** — run
+   [`workflows/review-prd.md`](workflows/review-prd.md) against the spec.
+   Resolve BLOCKERs before planning and record decisions in the spec. This does
+   not complete a spec-and-plan request; the plan does not exist yet.
+3. **Plan** — run [`workflows/plan-feature.md`](workflows/plan-feature.md) and
+   write `plans/YYYY-MM-DD-<slug>.md` from
+   [`plans/_TEMPLATE.md`](plans/_TEMPLATE.md). The task tracker is the source of
+   truth for progress.
+4. **Final review gate** — run `review-prd` against the completed spec and plan
+   **together**. Resolve every finding required by the requested outcome, and
+   record the review in both documents. A harness must not call, mark, or
+   present a requested spec or plan as complete before this gate passes.
+5. **Build** — execute plan tasks in order, updating the tracker as you go. Keep
+   changes scoped to the current task; verify before starting the next.
+6. **Verify** — run [`workflows/verify.md`](workflows/verify.md).
+7. **Handoff** — if work stops mid-flight, write
+   `handoffs/YYYY-MM-DD-topic.md` from
+   [`handoffs/_TEMPLATE.md`](handoffs/_TEMPLATE.md) with status, next step,
+   exact paths, and verification state.
+8. **Archive** — on completion move the spec and plan into their `archive/`
+   folders, set spec `Status: Shipped` and plan `Status: Done`, and fix both
+   header cross-links in the same change.
+
+`python scripts/check_sdd_docs.py validate` checks the mechanical parts of all
+of this. CI runs the same validation on every push and pull request.
 
 ## Contract registry
 
-`docs/dev/contracts.json` maps durable subsystem paths to current governing specs and ADRs. Before work on likely code paths, run `python scripts/check_sdd_docs.py preflight <paths>` and read every returned current authority. The registry discovers authority; the referenced documents still define behavior. See [`contracts.example.json`](contracts.example.json) for the shape.
+`contracts.json` maps durable subsystem paths to the specs and ADRs that govern
+them. Before working on likely code paths:
 
-- Add a path only when it carries durable architecture and has a current accepted authority.
-- Keep v1 path ownership non-overlapping; leave uncertain paths unmapped rather than inventing authority.
-- Update an existing mapped authority when a feature refines that domain. Create a new spec only for a genuinely distinct contract.
-- Update `contracts.json` in the same change when an authority is superseded or archived.
-- Run `python scripts/check_sdd_docs.py validate` after registry or authority changes.
-- Use `python scripts/check_sdd_docs.py impact --base <ref> --ack-file <pr-body-file>` to reproduce the CI contract-impact gate.
+```
+python scripts/check_sdd_docs.py preflight <paths>
+```
 
-Verified enabled pre-edit hooks are mandatory/blocking for mapped edits until preflight has run or the returned authorities have been acknowledged. CI remains the universal merge gate for unsupported, disabled, unknown, or human editing harnesses.
+Read every returned authority. The registry *discovers* authority; the
+referenced documents still define behavior. See
+[`contracts.example.json`](contracts.example.json) for the shape.
+
+- Add a path only when it carries durable architecture and has a current
+  accepted authority.
+- Keep path ownership non-overlapping; leave uncertain paths unmapped rather
+  than inventing authority. `validate` rejects overlapping globs.
+- `**` is recursive: `src/widget/**` governs the whole subtree.
+- Update an existing authority when a feature refines that domain. Create a new
+  spec only for a genuinely distinct contract.
+- Update `contracts.json` in the same change when an authority is superseded.
+
+**How it is enforced.** Running `preflight` writes a receipt
+(`.sdd/preflight-receipt.json`, gitignored) recording which authorities were
+surfaced and their content hashes. Harnesses with a pre-edit hook consult it and
+block mapped edits until it is current — that is why the receipt is written by
+the ordinary CLI rather than a tool-specific mechanism. Editing an authority
+invalidates it, so a changed spec must be re-read.
+
+Harnesses without hooks are not exempt: `pre-commit` and the CI contract-impact
+gate apply the same requirement to everyone, including human commits. Reproduce
+the CI gate locally with:
+
+```
+python scripts/check_sdd_docs.py impact --base <ref> --ack-file <file>
+```
+
+The acknowledgement is a `Contract impact:` line in the PR body, or in a commit
+message when pushing directly. Either `Contract impact: none — <why>` or a
+comma-separated list of the affected authority paths.
 
 ## Escalation — when a fix becomes a feature
 
-Small changes skip to build, and most should. But a bug fix sometimes reveals, usually during testing, that the real cause is structural. The failure mode is finishing the workaround anyway: the diagnosis lives only in a chat log, and the stopgap becomes permanent because nothing records that it was one.
+Small changes skip to build, and most should. But a bug fix sometimes reveals,
+usually during testing, that the real cause is structural. The failure mode is
+finishing the workaround anyway: the diagnosis lives only in a chat log, and the
+stopgap becomes permanent because nothing records that it was one.
 
-The trigger conditions live in `AGENTS.md` under **Escalation Tripwire**, so every harness carries them without opening this file. They are about blast radius, not size. When one fires:
+The trigger conditions live in `AGENTS.md` under **Escalation Tripwire**, so
+every harness carries them without opening this file. They are about blast
+radius, not size. When one fires:
 
-1. **Stop before writing the workaround.** A half-written patch biases the decision toward keeping it.
-2. **Report and wait.** Give the user the root cause, which trigger fired, and the three options below. Do not begin a spec unprompted — escalation is the user's call.
+1. **Stop before writing the workaround.** A half-written patch biases the
+   decision toward keeping it.
+2. **Report and wait.** Give the user the root cause, which trigger fired, and
+   the three options below. Do not begin a spec unprompted — escalation is the
+   user's call.
 3. **Take the chosen path:**
-   - **Spec + plan** — normal SDD from step 1. Write the spec while the diagnosis is fresh; that reasoning *is* the spec's motivation section.
-   - **Labeled stopgap** — land the workaround with a `# STOPGAP:` comment naming the root cause and linking the spec that will replace it, then write the spec. Use this when something has to work now.
-   - **Patch it** — the user accepts the debt. Record the decision in one line so the next session does not rediscover it.
-4. **Never discard the diagnosis.** Whichever path is chosen, the root-cause finding gets written down — in the spec, the stopgap comment, or a `docs/handoff-YYYY-MM-DD-topic.md` note. Rediscovering the same root cause twice is the cost of skipping this.
+   - **Spec + plan** — normal SDD from step 1. Write the spec while the
+     diagnosis is fresh; that reasoning *is* the motivation section.
+   - **Labeled stopgap** — land the workaround with a `# STOPGAP:` comment
+     naming the root cause and linking the spec that will replace it, then write
+     the spec. Use this when something has to work now.
+   - **Patch it** — the user accepts the debt. Record the decision in one line
+     so the next session does not rediscover it.
+4. **Never discard the diagnosis.** Whichever path is chosen, the root-cause
+   finding gets written down — in the spec, the stopgap comment, or a handoff
+   note. Rediscovering the same root cause twice is the cost of skipping this.
 
-A stopgap without a linked spec is indistinguishable from a bug. If the user picks the stopgap path and declines the spec, it is a plain patch — label it that way rather than implying a follow-up that will not come.
+A stopgap without a linked spec is indistinguishable from a bug. If the user
+picks the stopgap path and declines the spec, it is a plain patch — label it
+that way rather than implying a follow-up that will not come.
 
-Artifact priority when they disagree: current user request > handoff doc > spec > plan > brainstorm notes. Never let an old plan override a newer user request.
+Artifact priority when they disagree: current user request > handoff > spec >
+plan > brainstorm notes. Never let an old plan override a newer user request.
 
 ## Review lenses
 
-The files in [`reviewers/`](reviewers/) are expert review lenses — adopt one to shape analysis, findings, risks, and test plans. Any harness can load them directly; a harness that supports subagents may spawn them in parallel **only when the user explicitly asks for parallel agents/subagents**, otherwise apply the lens inline and say no subagents were spawned.
+The files in [`reviewers/`](reviewers/) are expert review lenses — adopt one to
+shape analysis, findings, risks, and test plans. Any harness can load them
+directly; a harness that supports subagents may spawn them in parallel **only
+when the user explicitly asks**, otherwise apply the lens inline and say no
+subagents were spawned.
 
 | Lens | Use for |
 | --- | --- |
@@ -73,14 +175,16 @@ The files in [`reviewers/`](reviewers/) are expert review lenses — adopt one t
 | `simplification-expert` | specs, plans, UI, and code that may be overcomplicated |
 | `code-reviewer` | correctness/safety review after writing code |
 
-Add domain-specific lenses to `reviewers/` as this project needs them, and extend this table.
+These four are generic on purpose. The lenses that actually catch things are
+the ones written for *this* project's failure modes — see
+[`reviewers/writing-a-lens.md`](reviewers/writing-a-lens.md) and add them here.
 
-## Wiring a harness (the one-line rule)
+## Wiring a harness
 
-To make any harness spec-driven, its native rules/agent file should contain **only a pointer** to this directory — never a copy. That keeps a single source of truth and prevents drift.
+To make any tool spec-driven, its native rules file should contain **only a
+pointer** to this directory — never a copy. `AGENTS.md` is the root entry point
+that most tools read; `CLAUDE.md`, `.kilocode/`, `.roo/`, and `.cursor/` are
+one-line pointers to it.
 
-- **Root entry:** `AGENTS.md` (read by Codex, Kilo, Roo, Zoo, Cursor, Aider, and most modern tools) links here. `CLAUDE.md` defers to `AGENTS.md`.
-- **Claude Code:** `.claude/settings.json` carries the SDD hooks (contract preflight gate + tripwire); skills point at `docs/dev/workflows/<name>.md`.
-- **Kilo / Roo / Zoo Coder / others:** their rules file (e.g. `.kilo/command/*.md`, `.roo/rules/`, or the tool's `AGENTS.md` support) carries the one-line pointer: *"For planning, review, verification, and specialist lenses, read `docs/dev/README.md` and the referenced files."*
-
-Adding a new harness = one pointer file. Do not duplicate persona or workflow text into a harness directory.
+The full layering contract, what an adapter may and may not contain, and how to
+add a new harness are in [`harnesses/README.md`](harnesses/README.md).

@@ -34,31 +34,21 @@ Apply the relevant adversarial review lenses (see [../reviewers/](../reviewers/)
 
 ### Step 5 — Produce the plan document
 
-Output:
-```
-FEATURE PLAN: [feature name]
-============================
+Write the plan to `docs/dev/plans/YYYY-MM-DD-<slug>.md` using
+[`../plans/_TEMPLATE.md`](../plans/_TEMPLATE.md). Use the template as-is rather
+than inventing a layout: its task tracker is what `check_sdd_docs.py status`
+reads to report progress, and its verification log is what lets another session
+(or another harness) resume without re-running everything.
 
-Summary: [one paragraph]
+Fill every section:
 
-Affected modules:
-- [list]
-
-Implementation steps (in order):
-1. [step] — [file/module] — [estimated complexity: S/M/L]
-2. ...
-
-Test plan:
-- Unit tests: [what to test]
-- Integration tests: [what to test]
-- Manual verification: [what to check]
-
-Risks flagged:
-- [any adversarial findings]
-
-Open questions (must resolve before coding):
-- [list]
-```
+- **Summary** — matches the approved spec's scope.
+- **Affected modules** — exact paths, with what changes in each.
+- **Task tracker** — concrete steps, exact files, S/M/L, stable numbering. Each
+  task must be independently verifiable; split anything that is not.
+- **Test plan** — unit, integration, and the manual/browser flow.
+- **Risks** — each tagged with the reviewer lens that covers it.
+- **Open questions** — anything that must be resolved before coding.
 
 ### Step 6 — Pass the final adversarial review gate
 
