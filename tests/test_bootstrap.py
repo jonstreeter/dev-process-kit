@@ -63,10 +63,13 @@ def test_rerun_skips_existing_files(tmp_path: Path) -> None:
 
 
 def test_force_overwrites_kit_files(tmp_path: Path) -> None:
+    """Pure kit files -- ones with nothing of yours in them -- do get replaced."""
     bootstrap.main([str(tmp_path)])
-    (tmp_path / "AGENTS.md").write_text("stale\n", encoding="utf-8")
+    process_doc = tmp_path / "docs/dev/README.md"
+    process_doc.write_text("stale\n", encoding="utf-8")
     bootstrap.main([str(tmp_path), "--force"])
-    assert (tmp_path / "AGENTS.md").read_text(encoding="utf-8") != "stale\n"
+    assert process_doc.read_text(encoding="utf-8") != "stale\n"
+    assert not process_doc.with_name("README.md.kit-new").exists()
 
 
 def test_force_never_touches_project_artifacts(tmp_path: Path) -> None:
@@ -140,3 +143,37 @@ def test_installer_only_tests_are_not_shipped(tmp_path: Path) -> None:
     bootstrap.main([str(tmp_path)])
     assert (tmp_path / "tests/test_check_sdd_docs.py").is_file()
     assert not (tmp_path / "tests/test_bootstrap.py").exists()
+
+
+def test_force_preserves_customized_files(tmp_path: Path) -> None:
+    """--force is the documented update path; it must not eat your setup.
+
+    AGENTS.md, the tripwire's GUARDED list, the project CI job, and the lint
+    hooks are all filled in by the user during setup.
+    """
+    bootstrap.main([str(tmp_path)])
+    for rel in bootstrap.CUSTOMIZED:
+        target = tmp_path / rel
+        if target.exists():
+            target.write_text("mine\n", encoding="utf-8")
+    bootstrap.main([str(tmp_path), "--force"])
+    for rel in bootstrap.CUSTOMIZED:
+        target = tmp_path / rel
+        if target.exists():
+            assert target.read_text(encoding="utf-8") == "mine\n", rel
+            assert target.with_name(target.name + ".kit-new").is_file(), rel
+
+
+def test_customized_file_untouched_when_kit_version_is_identical(tmp_path: Path) -> None:
+    """No .kit-new noise when nothing actually changed upstream."""
+    bootstrap.main([str(tmp_path)])
+    bootstrap.main([str(tmp_path), "--force"])
+    assert not (tmp_path / "AGENTS.md.kit-new").exists()
+
+
+def test_pending_merges_are_reported(tmp_path: Path) -> None:
+    bootstrap.main([str(tmp_path)])
+    (tmp_path / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+    installer = bootstrap.Installer(tmp_path, force=True, dry_run=False)
+    installer.copy("template/AGENTS.md", "AGENTS.md")
+    assert installer.pending_merges == ["AGENTS.md"]

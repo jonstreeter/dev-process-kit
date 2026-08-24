@@ -38,6 +38,12 @@ Restructures the kit around an explicit three-layer split (process / capability
   so a freshly copied spec failed `validate` on two counts.
 - **Empty directories survive a clone.** `archive/` and `adr/` were created by
   bootstrap and then dropped by git; they now carry `.gitkeep`.
+- **`--force` no longer destroys your setup.** The documented update path
+  overwrote every file the setup instructions tell you to customize: `AGENTS.md`
+  (repo map and commands), `sdd_tripwire.py` (the guarded-surface list),
+  `.pre-commit-config.yaml` (project lint hooks), `sdd.yml` (the project CI job),
+  and `verify.md` (the verification commands). Those are now preserved, with the
+  incoming version written alongside as `<path>.kit-new` and reported for merge.
 - **Bootstrap no longer clobbers `.claude/settings.json`.** That file also holds
   permissions and env vars, so the documented "re-run with `-Force` to update"
   path destroyed local config. Hooks are now merged.

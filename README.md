@@ -136,17 +136,41 @@ solo on the default branch is not a way around it.
    python scripts/check_sdd_docs.py status
    ```
 
-## Updating a bootstrapped repo
+## Updating a repo that already runs the kit
+
+Hand this to whatever agent is driving the repo:
+
+> Update this repo's dev-process-kit to the latest version. Clone
+> https://github.com/jonstreeter/dev-process-kit to a temp dir, run
+> `python <tmp>/bootstrap.py . --dry-run` from the repo root and show me the
+> plan, then run it again with `--force` instead of `--dry-run`. Merge anything
+> it leaves as a `.kit-new` file into my version, delete the `.kit-new` files,
+> then run `python scripts/check_sdd_docs.py validate` and
+> `python -m pytest tests -q`. Read the kit's CHANGELOG and tell me what
+> changed and whether anything needs action from me.
+
+Or by hand:
 
 ```bash
-python bootstrap.py <repo-path> --dry-run   # see what changed
-python bootstrap.py <repo-path> --force     # apply
+git clone --depth 1 https://github.com/jonstreeter/dev-process-kit /tmp/dpk
+python /tmp/dpk/bootstrap.py . --dry-run   # see what would change
+python /tmp/dpk/bootstrap.py . --force     # apply
 ```
 
-`--force` overwrites kit files only; it never touches your specs, plans, or
-code, and `.claude/settings.json` is merged rather than replaced. Each install
-writes `.dev-process-kit.json` recording the kit revision, so you can tell what
-a repo is running.
+### What `--force` does and does not touch
+
+| | Behavior |
+| --- | --- |
+| Your specs, plans, ADRs, handoffs, and code | Never touched |
+| Pure kit files (process docs, `scripts/`, templates, pointers, tests) | Replaced |
+| Files you customized during setup — `AGENTS.md`, `sdd_tripwire.py`, `.pre-commit-config.yaml`, `sdd.yml`, `verify.md` | **Kept.** The new version is written beside it as `<path>.kit-new` and reported for you to merge |
+| `.claude/settings.json` | Hooks replaced, your permissions and env preserved |
+
+Nothing is written when a file already matches the incoming version, so a
+no-op update is quiet and re-running is safe.
+
+Each install stamps `.dev-process-kit.json` with the kit revision, and an
+update prints `STAMP <old> -> <new>` so you can see what a repo moved between.
 
 ## Requirements
 

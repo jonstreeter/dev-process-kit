@@ -54,6 +54,21 @@ COPY_TREES: tuple[str, ...] = (
     "tests",
 )
 
+# Files the setup instructions tell you to customize. --force must not eat
+# them: the documented update path would otherwise destroy the repo map, the
+# guarded-surface list, the project's CI job, and its lint hooks. When one of
+# these changes upstream, the new version is written alongside as
+# "<path>.kit-new" and the merge is left to a human.
+CUSTOMIZED: frozenset[str] = frozenset(
+    {
+        "AGENTS.md",
+        "scripts/sdd_tripwire.py",
+        ".pre-commit-config.yaml",
+        ".github/workflows/sdd.yml",
+        "docs/dev/workflows/verify.md",
+    }
+)
+
 # Tests of the installer itself. They import bootstrap.py, which is not copied
 # into the destination, so shipping them would break the target repo's CI.
 KIT_ONLY: frozenset[str] = frozenset({"tests/test_bootstrap.py"})
@@ -80,6 +95,7 @@ class Installer:
         self.force = force
         self.dry_run = dry_run
         self.actions: list[str] = []
+        self.pending_merges: list[str] = []
 
     def log(self, verb: str, target: str) -> None:
         self.actions.append(verb)
@@ -90,11 +106,18 @@ class Installer:
         target = self.dest / target_rel
         if not source.is_file():
             return
+        if target.exists() and source.read_bytes() == target.read_bytes():
+            self.log("SAME", target_rel)
+            return
         if target.exists() and not self.force:
             self.log("SKIP", f"{target_rel} (exists; use --force)")
             return
-        if target.exists() and source.read_bytes() == target.read_bytes():
-            self.log("SAME", target_rel)
+        if target.exists() and target_rel in CUSTOMIZED:
+            sidecar = target.with_name(target.name + ".kit-new")
+            if not self.dry_run:
+                shutil.copyfile(source, sidecar)
+            self.pending_merges.append(target_rel)
+            self.log("NEW", f"{target_rel}.kit-new (yours kept; merge by hand)")
             return
         if not self.dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -182,12 +205,24 @@ class Installer:
             ).stdout.strip()
         except (FileNotFoundError, subprocess.CalledProcessError):
             revision = "unknown"
+        stamp_path = self.dest / VERSION_STAMP
+        previous = ""
+        if stamp_path.exists():
+            try:
+                previous = json.loads(stamp_path.read_text(encoding="utf-8")).get(
+                    "revision", ""
+                )
+            except (OSError, json.JSONDecodeError):
+                previous = ""
         payload = {"source": "dev-process-kit", "revision": revision}
         if not self.dry_run:
-            (self.dest / VERSION_STAMP).write_text(
+            stamp_path.write_text(
                 json.dumps(payload, indent=2) + "\n", encoding="utf-8"
             )
-        self.log("STAMP", f"{VERSION_STAMP} ({revision[:12]})")
+        if previous and previous != revision:
+            self.log("STAMP", f"{previous[:12]} -> {revision[:12]}")
+        else:
+            self.log("STAMP", f"{VERSION_STAMP} ({revision[:12]})")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -218,6 +253,15 @@ def main(argv: list[str] | None = None) -> int:
     installer.merge_claude_settings()
     installer.update_gitignore()
     installer.stamp_version()
+
+    if installer.pending_merges:
+        print(
+            "\nFiles you customized have a newer kit version alongside them.\n"
+            "Yours were left untouched. Merge what you want, then delete the"
+            " .kit-new file:"
+        )
+        for target in installer.pending_merges:
+            print(f"  {target}.kit-new")
 
     if args.dry_run:
         print("\nDry run: nothing was written.")
