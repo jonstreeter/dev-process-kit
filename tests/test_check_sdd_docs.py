@@ -239,20 +239,31 @@ def test_registry_rejects_duplicate_ids_globs_and_invalid_domain_values(tmp_path
 
 
 def test_registry_requires_exact_case_authority_path(tmp_path: Path):
+    """Only the mixed-case file exists; the lowercase reference must not resolve.
+
+    The registry is written directly rather than through `_registry`, which
+    always creates its own lowercase authority as a side effect. With that file
+    present the lowercase path resolves legitimately and the test proves
+    nothing -- it only passed on Windows, where the case-insensitive filesystem
+    made the two names the same file.
+    """
     path = "docs/dev/specs/2026-08-09-Contract-design.md"
     _authority(tmp_path, path)
-    _registry(
-        tmp_path,
-        [
+    _write(
+        tmp_path / "docs/dev/contracts.json",
+        json.dumps(
             {
-                "id": "example-domain",
-                "summary": "Example.",
-                "paths": ["backend/example/**"],
-                "authorities": [
-                    {"path": path.lower(), "role": "contract"},
+                "version": 1,
+                "domains": [
+                    {
+                        "id": "example-domain",
+                        "summary": "Example.",
+                        "paths": ["backend/example/**"],
+                        "authorities": [{"path": path.lower(), "role": "contract"}],
+                    }
                 ],
             }
-        ],
+        ),
     )
     assert "missing-contract-authority" in {
         item.code for item in check_sdd_docs.validate_repository(tmp_path)
