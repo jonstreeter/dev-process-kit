@@ -26,6 +26,9 @@ STATUS_RE = re.compile(r"^\*\*Status:\*\*\s*(.+?)\s*$")
 LINK_RE = re.compile(r"^\*\*(Spec|Plan):\*\*\s*(.+?)\s*$")
 BACKTICK_PATH_RE = re.compile(r"`(docs/dev/[^`]+\.md)`")
 HEADER_LIMIT = 24
+HANDOFF_DIR = "docs/dev/handoffs"
+HANDOFF_NAME_RE = re.compile(r"^(\d{4})-(\d{2})-\d{2}-[a-z0-9][a-z0-9-]*\.md$")
+MISPLACED_HANDOFF_GLOBS = ("docs/handoff-*.md", "docs/archive/handoff-*.md")
 CONTRACT_REGISTRY = "docs/dev/contracts.json"
 PREFLIGHT_RECEIPT = ".sdd/preflight-receipt.json"
 DOMAIN_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -68,7 +71,7 @@ def _repository_files(root: Path) -> set[str]:
             if path.is_file()
             and path.relative_to(root)
             .as_posix()
-            .startswith(("docs/dev/specs/", "docs/dev/plans/"))
+            .startswith(("docs/dev/specs/", "docs/dev/plans/", "docs/dev/handoffs/"))
         }
     except (FileNotFoundError, subprocess.CalledProcessError):
         return {
@@ -224,6 +227,96 @@ def _validate_archive_required(
             )
         ]
     return []
+
+
+def _validate_handoffs(root: Path) -> list[Violation]:
+    """Handoffs live only in docs/dev/handoffs/, one active baton per plan."""
+    violations: list[Violation] = []
+
+    for pattern in MISPLACED_HANDOFF_GLOBS:
+        for path in sorted(root.glob(pattern)):
+            violations.append(
+                Violation(
+                    _relative(path, root),
+                    1,
+                    "handoff-location",
+                    f"handoff must live under {HANDOFF_DIR}/ "
+                    f"(active) or {HANDOFF_DIR}/archive/YYYY-MM/ (closed)",
+                )
+            )
+
+    base = root / "docs" / "dev" / "handoffs"
+    if not base.exists():
+        return violations
+
+    active_plans: dict[str, str] = {}
+    for path in sorted(base.rglob("*.md")):
+        relative = _relative(path, root)
+        if path.parent == base:
+            if path.name in {"README.md", "_TEMPLATE.md"}:
+                continue
+            if not HANDOFF_NAME_RE.fullmatch(path.name):
+                violations.append(
+                    Violation(
+                        relative,
+                        1,
+                        "handoff-name",
+                        "handoff filename must be YYYY-MM-DD-<slug>.md",
+                    )
+                )
+                continue
+            for plan in _handoff_plan_paths(path):
+                if plan in active_plans:
+                    violations.append(
+                        Violation(
+                            relative,
+                            1,
+                            "handoff-superseded",
+                            "second active handoff for "
+                            f"{plan}; archive {active_plans[plan]} "
+                            "- one active baton per plan",
+                        )
+                    )
+                else:
+                    active_plans[plan] = relative
+            continue
+
+        parts = path.relative_to(base).parts
+        match = HANDOFF_NAME_RE.fullmatch(path.name)
+        if parts[0] != "archive" or len(parts) != 3 or match is None:
+            violations.append(
+                Violation(
+                    relative,
+                    1,
+                    "handoff-name",
+                    "archived handoff must be archive/YYYY-MM/YYYY-MM-DD-<slug>.md",
+                )
+            )
+            continue
+        expected = f"{match.group(1)}-{match.group(2)}"
+        if parts[1] != expected:
+            violations.append(
+                Violation(
+                    relative,
+                    1,
+                    "handoff-archive-month",
+                    f"archive month folder must match the filename date ({expected})",
+                )
+            )
+    return violations
+
+
+def _handoff_plan_paths(path: Path) -> set[str]:
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()[:HEADER_LIMIT]
+    except OSError:
+        return set()
+    return {
+        candidate
+        for line in lines
+        for candidate in BACKTICK_PATH_RE.findall(line)
+        if candidate.startswith("docs/dev/plans/")
+    }
 
 
 def _validate_harnesses(root: Path, repository_files: set[str]) -> list[Violation]:
@@ -897,6 +990,7 @@ def validate_repository(root: Path) -> list[Violation]:
         link_violations, target = _validate_link(root, path, "Spec", repository_files)
         violations.extend(link_violations)
         violations.extend(_validate_archive_pair(root, path, target))
+    violations.extend(_validate_handoffs(root))
     violations.extend(_validate_harnesses(root, repository_files))
     registry, registry_violations = load_contract_registry(root)
     violations.extend(registry_violations)

@@ -32,6 +32,7 @@ COPY: tuple[tuple[str, str], ...] = (
     ("docs/dev/specs/_TEMPLATE.md", "docs/dev/specs/_TEMPLATE.md"),
     ("docs/dev/plans/_TEMPLATE.md", "docs/dev/plans/_TEMPLATE.md"),
     ("docs/dev/adr/_TEMPLATE.md", "docs/dev/adr/_TEMPLATE.md"),
+    ("docs/dev/handoffs/README.md", "docs/dev/handoffs/README.md"),
     ("docs/dev/handoffs/_TEMPLATE.md", "docs/dev/handoffs/_TEMPLATE.md"),
     ("scripts/check_sdd_docs.py", "scripts/check_sdd_docs.py"),
     ("scripts/sdd_contract_hook.py", "scripts/sdd_contract_hook.py"),

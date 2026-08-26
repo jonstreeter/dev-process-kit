@@ -641,3 +641,61 @@ def test_status_skips_archived_artifacts(tmp_path):
     )
     paths = [item["path"] for item in check_sdd_docs.repository_status(root)["specs"]]
     assert all("archive" not in path for path in paths)
+
+
+def _handoff(root: Path, relative: str, plan: str = "") -> None:
+    plan_line = f"**Plan:** `{plan}`\n" if plan else ""
+    _write(
+        root / relative,
+        f"# Handoff: example\n\n**Date:** 2026-08-24\n{plan_line}\n## Status\n\nMid-flight.\n",
+    )
+
+
+def test_accepts_active_and_archived_handoffs(tmp_path: Path):
+    _valid_pair(tmp_path)
+    _handoff(tmp_path, "docs/dev/handoffs/2026-08-24-example.md", "docs/dev/plans/a.md")
+    _handoff(
+        tmp_path,
+        "docs/dev/handoffs/archive/2026-07/2026-07-19-example.md",
+        "docs/dev/plans/a.md",
+    )
+    assert check_sdd_docs.validate_repository(tmp_path) == []
+
+
+def test_rejects_handoff_outside_the_handoff_directory(tmp_path: Path):
+    _valid_pair(tmp_path)
+    _write(tmp_path / "docs/handoff-example.md", "# Handoff\n")
+    rules = {v.code for v in check_sdd_docs.validate_repository(tmp_path)}
+    assert "handoff-location" in rules
+
+
+def test_rejects_undated_handoff_filename(tmp_path: Path):
+    _valid_pair(tmp_path)
+    _handoff(tmp_path, "docs/dev/handoffs/example.md")
+    rules = {v.code for v in check_sdd_docs.validate_repository(tmp_path)}
+    assert "handoff-name" in rules
+
+
+def test_rejects_archive_month_that_disagrees_with_the_filename(tmp_path: Path):
+    _valid_pair(tmp_path)
+    _handoff(tmp_path, "docs/dev/handoffs/archive/2026-08/2026-07-19-example.md")
+    rules = {v.code for v in check_sdd_docs.validate_repository(tmp_path)}
+    assert "handoff-archive-month" in rules
+
+
+def test_rejects_two_active_handoffs_for_one_plan(tmp_path: Path):
+    _valid_pair(tmp_path)
+    _handoff(tmp_path, "docs/dev/handoffs/2026-08-20-first.md", "docs/dev/plans/a.md")
+    _handoff(tmp_path, "docs/dev/handoffs/2026-08-24-second.md", "docs/dev/plans/a.md")
+    rules = {v.code for v in check_sdd_docs.validate_repository(tmp_path)}
+    assert "handoff-superseded" in rules
+
+
+def test_readme_and_template_are_not_treated_as_handoffs(tmp_path: Path):
+    _valid_pair(tmp_path)
+    _write(tmp_path / "docs/dev/handoffs/README.md", "# Handoffs\n")
+    _write(
+        tmp_path / "docs/dev/handoffs/_TEMPLATE.md",
+        "# Handoff\n\n**Plan:** `docs/dev/plans/YYYY-MM-DD-<slug>.md`\n",
+    )
+    assert check_sdd_docs.validate_repository(tmp_path) == []
