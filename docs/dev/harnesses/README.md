@@ -28,7 +28,7 @@ too thin to drift.
 
 ## What every harness must do
 
-This is the conformance contract. It is four items, all satisfiable by a tool
+This is the conformance contract. It is five items, all satisfiable by a tool
 that can only read files and run commands.
 
 1. **Read the process.** Start planning, review, and verification work from
@@ -44,6 +44,11 @@ that can only read files and run commands.
    pre-edit gate.
 4. **Never bypass the commit gates.** No `--no-verify`, no `SKIP=`, no
    disabling hooks. If a gate is wrong, change the gate in its own commit.
+5. **End with the handhold block.** Every response that touches code, docs,
+   tests, or git carries the four-line block from
+   [`../workflows/handhold.md`](../workflows/handhold.md): position, one next
+   action, the step after, and the worktree verdict. It is what makes the
+   process legible to the person driving, not only to the tool.
 
 ## Automation is a convenience, never the guarantee
 

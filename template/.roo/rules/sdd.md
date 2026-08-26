@@ -15,6 +15,8 @@ Conformance contract (full text in `docs/dev/harnesses/README.md`):
    `python scripts/check_sdd_docs.py preflight <paths>` and read what it returns.
 4. Never bypass the commit gates (no `--no-verify`, no `SKIP=`, no disabling
    hooks). If a gate is wrong, change the gate in a commit of its own.
+5. End every response that touches code, docs, tests, or git with the four-line
+   handhold block from `docs/dev/workflows/handhold.md`.
 
 Repo map, canonical commands, search boundaries, and the escalation tripwire
 are in `AGENTS.md`. Review lenses are in `docs/dev/reviewers/`; task workflows

@@ -90,6 +90,21 @@ the choice between spec+plan, a labeled stopgap, or patching anyway — then
 wait. Procedure and the stopgap label are in
 [`docs/dev/README.md`](docs/dev/README.md#escalation--when-a-fix-becomes-a-feature).
 
+## Handhold Block
+
+End every response that touches code, docs, tests, or git with the four-line
+**Handhold** block defined in
+[`docs/dev/workflows/handhold.md`](docs/dev/workflows/handhold.md). Read that
+file before the first such response in a session; do not reconstruct the block
+from memory.
+
+It states where the user is in Track A (feature) or Track B (bug), the single
+next action with its literal command, the step after, and a worktree verdict.
+That is what tells the user when to spec, plan, verify, commit, push, deploy,
+and archive — and whether starting a second task now is safe. Read the real
+state first (`python scripts/check_sdd_docs.py status`, `git status --short`,
+`git log --oneline -3`, `git stash list`).
+
 ## Deployment Reminder
 
 <!-- Fill in only if this project deploys somewhere: local edits never deploy

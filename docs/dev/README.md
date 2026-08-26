@@ -15,11 +15,11 @@ docs/dev/
   principles.md          ← how to work: necessity test + laziness ladder
   harnesses/             ← one thin adapter per tool; the layering rules
   reviewers/             ← adversarial + specialist review lenses
-  workflows/             ← task workflows: plan-feature, review-prd, verify
+  workflows/             ← task workflows: handhold, plan-feature, review-prd, verify
   specs/                 ← design specs (dated), _TEMPLATE.md, archive/
   plans/                 ← implementation plans (dated), _TEMPLATE.md, archive/
   adr/                   ← architecture decision records, _TEMPLATE.md
-  handoffs/              ← mid-flight state notes, _TEMPLATE.md
+  handoffs/              ← mid-flight batons, README.md, _TEMPLATE.md, archive/
   contracts.json         ← optional registry mapping code paths to authorities
 ```
 
@@ -74,9 +74,12 @@ tripwire conditions decide.
    changes scoped to the current task; verify before starting the next.
 6. **Verify** — run [`workflows/verify.md`](workflows/verify.md).
 7. **Handoff** — if work stops mid-flight, write
-   `handoffs/YYYY-MM-DD-topic.md` from
+   `handoffs/YYYY-MM-DD-<slug>.md` from
    [`handoffs/_TEMPLATE.md`](handoffs/_TEMPLATE.md) with status, next step,
-   exact paths, and verification state.
+   exact paths, and verification state. Handoffs live only in
+   `handoffs/` (active) and `handoffs/archive/YYYY-MM/` (closed), at most one
+   active baton per plan — writing a new one archives that plan's previous one
+   in the same commit. Rules: [`handoffs/README.md`](handoffs/README.md).
 8. **Archive** — on completion move the spec and plan into their `archive/`
    folders, set spec `Status: Shipped` and plan `Status: Done`, and fix both
    header cross-links in the same change.
