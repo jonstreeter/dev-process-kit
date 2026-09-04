@@ -25,7 +25,7 @@ Append at the very end of the response, after everything else:
 ---
 🧭 **Handhold**
 - **You are here:** <track> · step <n>/<total> — <one-phrase task name>
-- **Do next:** <one concrete action; exact command if there is one>
+- **Do next:** <one concrete action; exact command if there is one; append "— reply `d`" only when Input is not needed>
 - **After that:** <the following step, one line>
 - **Input:** <needed — exact user decision/input required | not needed — what is being monitored or awaited>
 - **Worktree:** <clean | N files: areas> — <keep going | commit now | park it first>
@@ -43,10 +43,40 @@ Rules:
   required; use `not needed` with what is being monitored or waited on — for
   example a background worker whose completion is reported automatically. Do
   not poll: if a report arrives on its own, say you are waiting for it.
+- **Input gates the `d` shortcut.** Append "— reply `d`" to **Do next** only
+  when **Input** is `not needed`. When **Input** is `needed`, make **Do next**
+  request that exact input and omit the shortcut; `d` or `dd` is not a
+  substitute for it.
 - Never present a step as done that has not been verified. If the checks were
   not run, the next step is running them.
 - Read the real state before writing it (see [Reading the current
   state](#reading-the-current-state)); never infer it from the conversation.
+
+## Shortcuts
+
+The person driving should not have to retype the next step. Three one-key
+replies:
+
+| Reply | Means |
+|---|---|
+| `d` | Do the **Do next** exactly as written, then show a fresh block. |
+| `dd` | Keep doing next steps without asking again — stop at the first thing that needs input, costs money, or leaves the machine (push, deploy, anything destructive). |
+| `p` | **Park** the current task: commit it at its next commit point and switch away (see *Starting a second task*), then ask what to work on next. |
+
+`d` is for **do**, not `n` — `n` reads as "no". Never offer `n`/`nn` in the
+block.
+
+An exact `d`, `dd`, or `p` binds only to the **immediately preceding Handhold
+block in this conversation**. Never recover a shortcut target from an older
+block, memory, or another session. If there is no immediately preceding block,
+re-read the repository state and restate the verified next action; do nothing
+consequential. If **Input** is `needed`, the shortcut is not a substitute for
+that input — restate the required choice.
+
+`d` is a command, not a conversation: run it, report the result in a line or
+two, re-emit the block. If the **Do next** turns out to be wrong once you look
+at the real state, say so in one sentence and do the correct step instead —
+never do the wrong one literally.
 
 ## Track A — new feature
 

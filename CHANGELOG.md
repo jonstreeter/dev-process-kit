@@ -67,6 +67,13 @@ Restructures the kit around an explicit three-layer split (process / capability
   example a background worker whose completion is reported automatically). The
   block is five lines, not four; conformance item 5 and the template adapters
   (`AGENTS.md`, `sdd.mdc`, `sdd.md`) were updated to match.
+- **One-key replies carried into the kit.** The handhold block now defines the
+  `d` / `dd` / `p` shortcuts, so a repo bootstrapped from the kit gets the same
+  one-key interaction as the source process: `d` does the **Do next**, `dd`
+  keeps going until a decision, spend, or machine-leaving step, and `p` parks
+  the current task. **Input** gates the `d` shortcut — "— reply `d`" is
+  appended only when **Input** is `not needed`; a `needed` input is requested
+  in plain words and no shortcut substitutes for it.
 - `docs/dev/handoffs/README.md` and handoff validation — handoffs live only in
   `docs/dev/handoffs/` (active) and `handoffs/archive/YYYY-MM/` (closed), named
   `YYYY-MM-DD-<slug>.md`, at most one active baton per plan. `validate` now
