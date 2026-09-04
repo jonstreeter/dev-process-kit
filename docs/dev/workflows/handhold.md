@@ -15,7 +15,7 @@ one next move. Without that, two failures repeat: work sits uncommitted for days
 because no moment ever felt like the right one, and a second task starts on top
 of an unfinished first until neither can be untangled.
 
-The block is the compass. It is small on purpose — four lines, one action.
+The block is the compass. It is small on purpose — five lines, one action.
 
 ## The block
 
@@ -27,6 +27,7 @@ Append at the very end of the response, after everything else:
 - **You are here:** <track> · step <n>/<total> — <one-phrase task name>
 - **Do next:** <one concrete action; exact command if there is one>
 - **After that:** <the following step, one line>
+- **Input:** <needed — exact user decision/input required | not needed — what is being monitored or awaited>
 - **Worktree:** <clean | N files: areas> — <keep going | commit now | park it first>
 ```
 
@@ -37,7 +38,11 @@ Rules:
 - Exactly one **Do next**. Never a menu. If two things are genuinely equal, pick
   one and say why in six words.
 - Give the literal command when one exists, not a description of it.
-- Four lines. Anything longer belongs in the body of the response.
+- Five lines. Anything longer belongs in the body of the response.
+- **Input** is mandatory. Use `needed` with the exact user decision or input
+  required; use `not needed` with what is being monitored or waited on — for
+  example a background worker whose completion is reported automatically. Do
+  not poll: if a report arrives on its own, say you are waiting for it.
 - Never present a step as done that has not been verified. If the checks were
   not run, the next step is running them.
 - Read the real state before writing it (see [Reading the current

@@ -50,13 +50,23 @@ Restructures the kit around an explicit three-layer split (process / capability
 
 ### Added
 
-- `docs/dev/workflows/handhold.md` — a four-line block every response ends
+- `docs/dev/workflows/handhold.md` — a five-line block every response ends
   with: where the user is in the feature (Track A) or bug (Track B) lifecycle,
-  the single next action, the step after, and a worktree verdict. It is what
-  tells the person driving when to spec, plan, verify, commit, push, deploy,
-  and archive, and whether starting a second task on top of an unfinished one
-  is safe. Conformance item 5; the process was already complete, but it read
-  as a map rather than a compass.
+  the single next action, the step after, whether input is needed or what is
+  being monitored, and a worktree verdict. It is what tells the person driving
+  when to spec, plan, verify, commit, push, deploy, and archive, and whether
+  starting a second task on top of an unfinished one is safe. Conformance
+  item 5; the process was already complete, but it read as a map rather than a
+  compass.
+
+### Changed
+
+- **The Handhold block states input or monitoring.** Every block carries a
+  mandatory `Input` line: `needed` with the exact user decision or input
+  required, or `not needed` with what is being monitored or awaited (for
+  example a background worker whose completion is reported automatically). The
+  block is five lines, not four; conformance item 5 and the template adapters
+  (`AGENTS.md`, `sdd.mdc`, `sdd.md`) were updated to match.
 - `docs/dev/handoffs/README.md` and handoff validation — handoffs live only in
   `docs/dev/handoffs/` (active) and `handoffs/archive/YYYY-MM/` (closed), named
   `YYYY-MM-DD-<slug>.md`, at most one active baton per plan. `validate` now
