@@ -103,8 +103,11 @@ next action with its literal command, the step after, whether input is needed
 or what is being monitored, and a worktree verdict. It also defines the
 one-key replies (`d`, `dd`, `p`) the user can send instead of retyping the
 next step: `d` does it, `dd` keeps going until input, spend, or a machine-
-leaving step, and `p` parks the current task. `d` is offered only when no
-input is needed; a needed input must be requested in plain words.
+leaving step, and `p` parks the current task. **Input** states who is waiting:
+`needed` means the agent waits for the user to trigger **Do next** or act;
+`not needed` means the agent is monitoring a process whose result arrives on
+its own. Offer `d` only in the former case and only when it can trigger the
+action mechanically.
 That is what tells the user when to spec, plan, verify, commit, push, deploy,
 and archive — and whether starting a second task now is safe. Read the real
 state first (`python scripts/check_sdd_docs.py status`, `git status --short`,

@@ -25,9 +25,9 @@ Append at the very end of the response, after everything else:
 ---
 🧭 **Handhold**
 - **You are here:** <track> · step <n>/<total> — <one-phrase task name>
-- **Do next:** <one concrete action; exact command if there is one; append "— reply `d`" only when Input is not needed>
+- **Do next:** <one concrete action; exact command if there is one; append "— reply `d`" only when Input is needed and `d` can trigger it>
 - **After that:** <the following step, one line>
-- **Input:** <needed — exact user decision/input required | not needed — what is being monitored or awaited>
+- **Input:** <needed — the agent waits for the user to trigger "do next" or act | not needed — awaiting/monitoring a process; no user input required>
 - **Worktree:** <clean | N files: areas> — <keep going | commit now | park it first>
 ```
 
@@ -39,14 +39,18 @@ Rules:
   one and say why in six words.
 - Give the literal command when one exists, not a description of it.
 - Five lines. Anything longer belongs in the body of the response.
-- **Input** is mandatory. Use `needed` with the exact user decision or input
-  required; use `not needed` with what is being monitored or waited on — for
-  example a background worker whose completion is reported automatically. Do
-  not poll: if a report arrives on its own, say you are waiting for it.
+- **Input** is mandatory and only states who is waiting for whom. `needed`
+  means the agent is parked and waits for the user to reply `d` (proceed with
+  **Do next**) or to perform the named action. `not needed` means the agent is
+  awaiting or monitoring a process — a background job, CI, a build — whose
+  completion arrives on its own, and no user input is required right now. Do
+  not use `needed` to fish for unrelated answers; substantive questions belong
+  in the response body.
 - **Input gates the `d` shortcut.** Append "— reply `d`" to **Do next** only
-  when **Input** is `not needed`. When **Input** is `needed`, make **Do next**
-  request that exact input and omit the shortcut; `d` or `dd` is not a
-  substitute for it.
+  when **Input** is `needed` and `d` can mechanically trigger that action. Omit
+  it when **Input** is `not needed`; monitored work continues automatically.
+  If the response body requests a substantive answer, `d` or `dd` is not a
+  substitute for that answer.
 - Never present a step as done that has not been verified. If the checks were
   not run, the next step is running them.
 - Read the real state before writing it (see [Reading the current
@@ -70,8 +74,9 @@ An exact `d`, `dd`, or `p` binds only to the **immediately preceding Handhold
 block in this conversation**. Never recover a shortcut target from an older
 block, memory, or another session. If there is no immediately preceding block,
 re-read the repository state and restate the verified next action; do nothing
-consequential. If **Input** is `needed`, the shortcut is not a substitute for
-that input — restate the required choice.
+consequential. If **Input** is `not needed`, `d` or `dd` cannot accelerate the
+monitored process — restate what is being awaited. If the response body asks a
+substantive question, only an answer to that question resolves it.
 
 `d` is a command, not a conversation: run it, report the result in a line or
 two, re-emit the block. If the **Do next** turns out to be wrong once you look

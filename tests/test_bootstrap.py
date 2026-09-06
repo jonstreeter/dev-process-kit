@@ -27,6 +27,7 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         "CLAUDE.md",
         "docs/dev/README.md",
         "docs/dev/principles.md",
+        "docs/dev/workflows/handhold.md",
         "docs/dev/harnesses/README.md",
         "docs/dev/adr/_TEMPLATE.md",
         "docs/dev/handoffs/_TEMPLATE.md",
@@ -40,6 +41,13 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         ".github/workflows/sdd.yml",
     ):
         assert (tmp_path / expected).is_file(), expected
+
+    handhold = (tmp_path / "docs/dev/workflows/handhold.md").read_text(
+        encoding="utf-8"
+    )
+    assert "## Shortcuts" in handhold
+    assert 'append "— reply `d`" only when Input is needed' in handhold
+    assert "not needed — awaiting/monitoring a process" in handhold
 
 
 def test_archive_directories_carry_a_gitkeep(tmp_path: Path) -> None:

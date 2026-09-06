@@ -62,9 +62,9 @@ Restructures the kit around an explicit three-layer split (process / capability
 ### Changed
 
 - **The Handhold block states input or monitoring.** Every block carries a
-  mandatory `Input` line: `needed` with the exact user decision or input
-  required, or `not needed` with what is being monitored or awaited (for
-  example a background worker whose completion is reported automatically). The
+  mandatory waiter-state `Input` line: `needed` when the agent waits for the
+  user to trigger **Do next** or act, or `not needed` when the agent is
+  monitoring or awaiting a process whose completion arrives automatically. The
   block is five lines, not four; conformance item 5 and the template adapters
   (`AGENTS.md`, `sdd.mdc`, `sdd.md`) were updated to match.
 - **One-key replies carried into the kit.** The handhold block now defines the
@@ -72,8 +72,8 @@ Restructures the kit around an explicit three-layer split (process / capability
   one-key interaction as the source process: `d` does the **Do next**, `dd`
   keeps going until a decision, spend, or machine-leaving step, and `p` parks
   the current task. **Input** gates the `d` shortcut — "— reply `d`" is
-  appended only when **Input** is `not needed`; a `needed` input is requested
-  in plain words and no shortcut substitutes for it.
+  appended only when **Input** is `needed` and `d` can mechanically trigger
+  **Do next**; it is omitted while a process is being monitored.
 - `docs/dev/handoffs/README.md` and handoff validation — handoffs live only in
   `docs/dev/handoffs/` (active) and `handoffs/archive/YYYY-MM/` (closed), named
   `YYYY-MM-DD-<slug>.md`, at most one active baton per plan. `validate` now
