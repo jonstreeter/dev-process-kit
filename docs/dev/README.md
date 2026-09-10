@@ -15,7 +15,8 @@ docs/dev/
   principles.md          ← how to work: necessity test + laziness ladder
   harnesses/             ← one thin adapter per tool; the layering rules
   reviewers/             ← adversarial + specialist review lenses
-  workflows/             ← task workflows: handhold, plan-feature, review-prd, verify
+  workflows/             ← task workflows: handhold, plan-feature, review-prd,
+                           super-looper, verify
   specs/                 ← design specs (dated), _TEMPLATE.md, archive/
   plans/                 ← implementation plans (dated), _TEMPLATE.md, archive/
   adr/                   ← architecture decision records, _TEMPLATE.md
@@ -71,7 +72,12 @@ tripwire conditions decide.
    record the review in both documents. A harness must not call, mark, or
    present a requested spec or plan as complete before this gate passes.
 5. **Build** — execute plan tasks in order, updating the tracker as you go. Keep
-   changes scoped to the current task; verify before starting the next.
+   changes scoped to the current task; verify before starting the next. For a
+   plan of any length, run [`workflows/super-looper.md`](workflows/super-looper.md)
+   instead of building it all in one session: it drives the tracker one phase at
+   a time, each in a fresh worker session with only that phase's context, and
+   commits each proven phase. A twelve-task plan built in one session is
+   reasoning about task 12 through the residue of tasks 1–11.
 6. **Verify** — run [`workflows/verify.md`](workflows/verify.md).
 7. **Handoff** — if work stops mid-flight, write
    `handoffs/YYYY-MM-DD-<slug>.md` from

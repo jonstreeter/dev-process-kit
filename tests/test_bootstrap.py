@@ -28,6 +28,7 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         "docs/dev/README.md",
         "docs/dev/principles.md",
         "docs/dev/workflows/handhold.md",
+        "docs/dev/workflows/super-looper.md",
         "docs/dev/harnesses/README.md",
         "docs/dev/adr/_TEMPLATE.md",
         "docs/dev/handoffs/_TEMPLATE.md",
@@ -48,6 +49,16 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
     assert "## Shortcuts" in handhold
     assert 'append "— reply `d`" only when Input is needed' in handhold
     assert "not needed — awaiting/monitoring a process" in handhold
+    # The two workflows are wired to each other; installing one without the
+    # hand-off text leaves the build loop unreachable from the compass.
+    assert "super-looper.md" in handhold
+
+    looper = (tmp_path / "docs/dev/workflows/super-looper.md").read_text(
+        encoding="utf-8"
+    )
+    assert "CONTEXT PACK" in looper
+    assert "PHASE RESULT" in looper
+    assert "cannot spawn a fresh worker session, refuse" in looper
 
 
 def test_archive_directories_carry_a_gitkeep(tmp_path: Path) -> None:

@@ -113,6 +113,20 @@ and archive — and whether starting a second task now is safe. Read the real
 state first (`python scripts/check_sdd_docs.py status`, `git status --short`,
 `git log --oneline -3`, `git stash list`).
 
+## Building an Approved Plan
+
+When a plan in `docs/dev/plans/` is approved and the job is to build it, do not
+implement the whole tracker in one session. Read
+[`docs/dev/workflows/super-looper.md`](docs/dev/workflows/super-looper.md) and
+follow it: the session holding the conversation becomes the conductor, and each
+phase is implemented by one **fresh** worker session that receives a context
+pack — that phase's acceptance, files, verify command, and nothing else. One
+commit per proven phase; the loop halts on a hard block. Handhold Track A steps
+4–6 belong to that loop; steps 7–10 come back here.
+
+If this harness cannot spawn a fresh worker session, say so and stop — do not
+run the phases in one session and call it the same workflow.
+
 ## Deployment Reminder
 
 <!-- Fill in only if this project deploys somewhere: local edits never deploy
@@ -139,5 +153,6 @@ plan > brainstorm notes. Never let an old plan override a newer user request.
 | Planning, building, reviewing, or deciding whether to build at all | [`docs/dev/principles.md`](docs/dev/principles.md) |
 | Running the process end to end | [`docs/dev/README.md`](docs/dev/README.md) |
 | Doing a specific task | [`docs/dev/workflows/`](docs/dev/workflows/) |
+| Building an approved plan | [`docs/dev/workflows/super-looper.md`](docs/dev/workflows/super-looper.md) |
 | Reviewing anything | [`docs/dev/reviewers/`](docs/dev/reviewers/) |
 | Wiring or questioning a tool's automation | [`docs/dev/harnesses/README.md`](docs/dev/harnesses/README.md) |

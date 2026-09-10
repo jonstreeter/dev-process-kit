@@ -70,6 +70,25 @@ committing by hand certainly cannot. So the kit never relies on that:
 Judge an adapter by that standard: if switching harnesses changes *when* you get
 told, fine. If it changes *what you are told*, the adapter is wrong.
 
+## Workflows that need a second session
+
+Everything in the conformance contract is satisfiable by a tool that can read
+files and run commands. One workflow asks for more:
+[`../workflows/super-looper.md`](../workflows/super-looper.md) drives an
+approved plan one phase at a time, each phase in a **fresh** worker session, so
+that phase 9 is not reasoned about through the residue of phases 1–8.
+
+That capability is not part of conformance, because a harness without it is
+still fully spec-driven — it just builds long plans by hand. The rule is that a
+harness which cannot spawn a fresh session must **refuse the workflow and say
+so**, not approximate it by running every phase in the one session it has. An
+approximation still emits `PHASE RESULT` and still looks like the workflow ran,
+which is worse than not having it.
+
+Where a harness offers slash commands, skills, or named agents, those may be
+wired to this workflow — as pointers to the file, carrying no rules of their
+own, exactly like every other adapter.
+
 ## Adapters in this repo
 
 | Harness | Adapter file | What it does |

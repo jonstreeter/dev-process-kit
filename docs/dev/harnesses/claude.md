@@ -69,6 +69,14 @@ and an agent definition may point at it. A duplicated lens is a forked lens.
 This is why the kit ships no skills or agents itself — generating them would
 mean generating copies, and the copies are what rot.
 
+Subagents do carry one real capability, not just ergonomics:
+[`../workflows/super-looper.md`](../workflows/super-looper.md) needs a *fresh*
+session per plan phase, and in Claude Code each subagent call is exactly that.
+The conductor is the main session reading the workflow file; a phase worker is
+one subagent call whose prompt is the context pack plus the phase-worker rules
+— never this file, never the whole plan. Do not continue a previous phase's
+subagent for the next phase: reuse is the one thing the workflow forbids.
+
 ## Permissions
 
 `.claude/settings.json` is a shared, committed file that also holds permissions

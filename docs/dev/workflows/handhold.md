@@ -93,7 +93,7 @@ decides whether steps 2–3 apply at all. Tier 1 work starts at step 4.
 | 1 | Frame it | You can state the outcome and how you would prove it | → 2 |
 | 2 | Spec (tier 3) | `docs/dev/specs/YYYY-MM-DD-<slug>-design.md`, reviewed per `review-prd` | → 3 |
 | 3 | Plan (tier 2+) | `docs/dev/plans/YYYY-MM-DD-<slug>.md` with a numbered tracker; review gate passed | **commit the spec+plan** → 4 |
-| 4 | Build one slice | One tracker task compiles and does something visible | → 5 |
+| 4 | Build one slice | One tracker task compiles and does something visible. With an approved plan, [`super-looper.md`](super-looper.md) runs 4–6 | → 5 |
 | 5 | Verify the slice | Smallest relevant check green (`workflows/verify.md`) | → 6 |
 | 6 | Commit the slice | `feat(<area>): …`; tick the task in the plan tracker | more tasks? → 4, else → 7 |
 | 7 | Full verify | The complete `workflows/verify.md` loop | → 8 |
@@ -103,6 +103,42 @@ decides whether steps 2–3 apply at all. Tier 1 work starts at step 4.
 
 When skipping 2–3, say out loud that you are skipping and which tier you judged
 it to be. A silent skip is how tier 3 work gets built as a patch.
+
+### Super Looper owns steps 4–6
+
+When an approved numbered plan exists, **this session does not implement steps
+4–6 itself.** Start [`super-looper.md`](super-looper.md) and wait: it is the
+build loop — one fresh worker per phase, one commit per proven phase, halt on a
+hard block. Handhold stays the navigator; it does not become the builder.
+
+Start it **in this turn**, without waiting for `d`, when any of these hold:
+
+- The spec and plan were just committed and the request was to build, not to
+  stop at the plan.
+- The user replied `d` or `dd` and **Do next** is Super Looper.
+- The user asked to build, implement, continue, or resume the plan, and step 3
+  is done.
+- Session start finds exactly one `Status: In progress` plan with tracker rows
+  left and the user asked to continue that work.
+
+Write the **Do next** as "read `docs/dev/workflows/super-looper.md` and follow
+it", never as a slash command: a command name that exists in one harness and
+not the next tells the user to run something that is not there.
+
+Do **not** start it for tier 1 or tier 2 work with no plan (build that slice
+here), during steps 1–3, for Track B, once it has already halted (steps 7–10
+are yours), when two plans are `In progress`, when `git status --short` shows
+dirt overlapping the plan's next `Files`, or when a conductor is already
+running for that plan. Where the harness cannot spawn a fresh worker session,
+Super Looper refuses — say so rather than building the phases here.
+
+When it returns:
+
+| Result | Handhold step |
+| --- | --- |
+| `PLAN_COMPLETE` | → 7 Full verify |
+| `HARD_BLOCK` / `INCOMPLETE` | stop; **Do next** is the decision it reported, **Input: needed** |
+| still looping | do not steal the loop; one status line, **Input: not needed** |
 
 ## Track B — bug fix
 

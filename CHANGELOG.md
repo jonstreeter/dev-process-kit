@@ -59,6 +59,19 @@ Restructures the kit around an explicit three-layer split (process / capability
   item 5; the process was already complete, but it read as a map rather than a
   compass.
 
+- `docs/dev/workflows/super-looper.md` — the build loop for an approved plan.
+  A conductor session holds the plan state and spawns one **fresh** worker per
+  phase with a context pack (that phase's acceptance, files, verify command,
+  authorities, and nothing else); the worker implements, verifies, updates the
+  tracker, commits, and writes the next baton, then returns a `PHASE RESULT`
+  the conductor accept-gates against artifacts rather than by re-running the
+  tests. It exists because the two obvious ways to build a twelve-task plan
+  both fail: one long session reasons about task 12 through the residue of
+  tasks 1–11, and twelve hand-driven sessions make the person the state
+  machine. Handhold owns Track A steps 4–6 no longer — it starts this loop and
+  resumes at step 7 — and a harness that cannot spawn a fresh worker session
+  must refuse the workflow rather than run every phase in one session.
+
 ### Changed
 
 - **The Handhold block states input or monitoring.** Every block carries a
