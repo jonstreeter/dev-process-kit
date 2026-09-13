@@ -2,6 +2,20 @@
 
 ## Unreleased — harness-neutral hardening
 
+### Changed — Handhold owner live-test, session end, Input
+
+- **Owner live-test.** After coder verify, Handhold asks the owner to confirm
+  the change on the checkout that actually contains it. A running app started
+  from another clone or the default branch is not the test. Skip only when
+  nothing is visible in the running app.
+- **Session end after push or park.** Do not ask for the next task in this
+  session. **Do next** is close this session and open a new one — old chat is
+  contamination for the next fix or feature.
+- **Input names who is waiting.** `needed — <exact owner input>` or
+  `not needed — monitoring <what>`. Never “mechanical”. `d` only when Input is
+  `needed — reply d to …`.
+
+
 Restructures the kit around an explicit three-layer split (process / capability
 / adapter) and fixes enforcement that was silently not running.
 

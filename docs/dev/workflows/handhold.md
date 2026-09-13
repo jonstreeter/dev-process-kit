@@ -2,10 +2,10 @@
 
 > **Harness-neutral workflow.** Ends every response with a short **Handhold**
 > block telling the user where they are in the feature/bug lifecycle and the
-> single next thing to do — including when to commit, push, deploy, archive,
-> and whether it is safe to start a second task. Every harness activates it the
-> same way: `AGENTS.md` carries the always-on instruction and each adapter
-> points back here.
+> single next thing to do — including when to owner live-test, commit, push,
+> deploy, archive, and when to **close this session**. Every harness activates
+> it the same way: `AGENTS.md` carries the always-on instruction and each
+> adapter points back here.
 
 ## Why this exists
 
@@ -25,9 +25,9 @@ Append at the very end of the response, after everything else:
 ---
 🧭 **Handhold**
 - **You are here:** <track> · step <n>/<total> — <one-phrase task name>
-- **Do next:** <one concrete action; exact command if there is one; append "— reply `d`" only when Input is needed and `d` can trigger it>
+- **Do next:** <one concrete action; exact command if there is one; append "— reply `d`" only when Input is `needed — reply d to …`>
 - **After that:** <the following step, one line>
-- **Input:** <needed — the agent waits for the user to trigger "do next" or act | not needed — awaiting/monitoring a process; no user input required>
+- **Input:** <needed — exact owner input | not needed — monitoring <what>>
 - **Worktree:** <clean | N files: areas> — <keep going | commit now | park it first>
 ```
 
@@ -39,20 +39,22 @@ Rules:
   one and say why in six words.
 - Give the literal command when one exists, not a description of it.
 - Five lines. Anything longer belongs in the body of the response.
-- **Input** is mandatory and only states who is waiting for whom. `needed`
-  means the agent is parked and waits for the user to reply `d` (proceed with
-  **Do next**) or to perform the named action. `not needed` means the agent is
-  awaiting or monitoring a process — a background job, CI, a build — whose
-  completion arrives on its own, and no user input is required right now. Do
-  not use `needed` to fish for unrelated answers; substantive questions belong
-  in the response body.
-- **Input gates the `d` shortcut.** Append "— reply `d`" to **Do next** only
-  when **Input** is `needed` and `d` can mechanically trigger that action. Omit
-  it when **Input** is `not needed`; monitored work continues automatically.
-  If the response body requests a substantive answer, `d` or `dd` is not a
-  substitute for that answer.
+- **Input** is mandatory. It answers one question: *is progress waiting on the
+  owner, or on something this session is already watching?* Never write
+  “mechanical”.
+  - `needed — <exact input>` — progress is blocked on the owner. Name it (push
+    or park, live-test pass/fail, close this session, `reply d to <Do next>`).
+    Make **Do next** request that same input. Omit “reply `d`” unless the input
+    *is* `reply d to …`.
+  - `not needed — monitoring <what>` — a background session, job, or wait is
+    in flight; this session will continue when it finishes. Name what is being
+    watched. Do not ask for input. Do not offer `d`.
 - Never present a step as done that has not been verified. If the checks were
   not run, the next step is running them.
+- Never send the owner to live-test until **coder verify is green**. Coder-green
+  is not owner-visible: do not write “reload the app” / “try it” / “the fix is
+  done” as **Do next** until the owner live-test step, and never against a
+  checkout that does not contain the change. See [Owner live-test](#owner-live-test).
 - Read the real state before writing it (see [Reading the current
   state](#reading-the-current-state)); never infer it from the conversation.
 
@@ -64,8 +66,8 @@ replies:
 | Reply | Means |
 |---|---|
 | `d` | Do the **Do next** exactly as written, then show a fresh block. |
-| `dd` | Keep doing next steps without asking again — stop at the first thing that needs input, costs money, or leaves the machine (push, deploy, anything destructive). |
-| `p` | **Park** the current task: commit it at its next commit point and switch away (see *Starting a second task*), then ask what to work on next. |
+| `dd` | Keep doing next steps without asking again — stop at the first **Input** that is not `reply d to …`, or at spend / leave-machine (push, deploy, anything destructive). |
+| `p` | **Park** the current task at its next commit point, switch to the default branch, then [Session end](#session-end) — do not ask for the next task. |
 
 `d` is for **do**, not `n` — `n` reads as "no". Never offer `n`/`nn` in the
 block.
@@ -74,9 +76,10 @@ An exact `d`, `dd`, or `p` binds only to the **immediately preceding Handhold
 block in this conversation**. Never recover a shortcut target from an older
 block, memory, or another session. If there is no immediately preceding block,
 re-read the repository state and restate the verified next action; do nothing
-consequential. If **Input** is `not needed`, `d` or `dd` cannot accelerate the
-monitored process — restate what is being awaited. If the response body asks a
-substantive question, only an answer to that question resolves it.
+consequential. `d`/`dd` runs **Do next** only when **Input** is
+`needed — reply d to …`. Any other `needed` is not a shortcut — restate the
+required input. If **Input** is `not needed — monitoring …`, do nothing; wait
+for that work.
 
 `d` is a command, not a conversation: run it, report the result in a line or
 two, re-emit the block. If the **Do next** turns out to be wrong once you look
@@ -97,9 +100,10 @@ decides whether steps 2–3 apply at all. Tier 1 work starts at step 4.
 | 5 | Verify the slice | Smallest relevant check green (`workflows/verify.md`) | → 6 |
 | 6 | Commit the slice | `feat(<area>): …`; tick the task in the plan tracker | more tasks? → 4, else → 7 |
 | 7 | Full verify | The complete `workflows/verify.md` loop | → 8 |
-| 8 | Push | `git push` | → 9 |
-| 9 | Deploy | Only if this project deploys and the change ships — **ask the user first** (see the Deployment Reminder in `AGENTS.md`) | → 10 |
-| 10 | Archive | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python scripts/check_sdd_docs.py validate` green | done |
+| 8 | Owner live-test | Owner has confirmed the user-visible change on the checkout that contains it (skip when nothing is observable in the running app; say so) | → 9 |
+| 9 | Push | `git push` | → 10, or [Session end](#session-end) if parked |
+| 10 | Deploy | Only if this project deploys and the change ships — **ask the user first** (see the Deployment Reminder in `AGENTS.md`) | → 11 |
+| 11 | Archive | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python scripts/check_sdd_docs.py validate` green | [Session end](#session-end) |
 
 When skipping 2–3, say out loud that you are skipping and which tier you judged
 it to be. A silent skip is how tier 3 work gets built as a patch.
@@ -126,7 +130,7 @@ it", never as a slash command: a command name that exists in one harness and
 not the next tells the user to run something that is not there.
 
 Do **not** start it for tier 1 or tier 2 work with no plan (build that slice
-here), during steps 1–3, for Track B, once it has already halted (steps 7–10
+here), during steps 1–3, for Track B, once it has already halted (steps 7–11
 are yours), when two plans are `In progress`, when `git status --short` shows
 dirt overlapping the plan's next `Files`, or when a conductor is already
 running for that plan. Where the harness cannot spawn a fresh worker session,
@@ -136,9 +140,9 @@ When it returns:
 
 | Result | Handhold step |
 | --- | --- |
-| `PLAN_COMPLETE` | → 7 Full verify |
+| `PLAN_COMPLETE` | → 7 Full verify, then 8 Owner live-test |
 | `HARD_BLOCK` / `INCOMPLETE` | stop; **Do next** is the decision it reported, **Input: needed** |
-| still looping | do not steal the loop; one status line, **Input: not needed** |
+| still looping | do not steal the loop; one status line, **Input: not needed — monitoring Super Looper** |
 
 ## Track B — bug fix
 
@@ -149,24 +153,83 @@ When it returns:
 | 3 | Tripwire check | Run the escalation tripwire in `AGENTS.md`. If one fires: stop, report, wait for the user's call | → 4, or switch to Track A |
 | 4 | Fix at the root | Fix the shared function once; check its other callers | → 5 |
 | 5 | Regression test | A test that fails before the fix and passes after | → 6 |
-| 6 | Verify | Smallest relevant check green | → 7 |
-| 7 | Commit | `fix(<area>): <symptom>` — one bug per commit | → 8 |
-| 8 | Push, then deploy if it ships | Same rule as Track A step 9 — ask first | → 9 |
-| 9 | Close out | Debug scaffolding reverted, scratch files deleted | done |
+| 6 | Verify | Smallest relevant check green — **coder** is confident | → 7 |
+| 7 | Owner live-test | Owner has confirmed the symptom is gone on the checkout that contains the fix (skip when nothing is observable in the running app; say so) | → 8 |
+| 8 | Commit | `fix(<area>): <symptom>` — one bug per commit | → 9 |
+| 9 | Push, then deploy if it ships | Same rule as Track A step 10 — ask first | → 10, or [Session end](#session-end) if parked |
+| 10 | Close out | Debug scaffolding reverted, scratch files deleted | [Session end](#session-end) |
 
 Debug-only edits — extra logging, probes, temporary asserts — are not part of
-the fix. Revert them before step 7 or the worktree stops being trustworthy.
+the fix. Revert them before step 8 or the worktree stops being trustworthy.
+
+## Owner live-test
+
+Coder verify (Track A step 7 / Track B step 6) proves the change in *this*
+session's tree. It does not prove it in the app the owner already has running.
+
+The owner's usual start command boots **that checkout**, not “whatever branch
+the agent is on”. A Studio / dev server started from the primary clone
+(often the default branch) will not show a `fix/` / `feat/` worktree.
+
+**Do next** at this step is the owner's live check, not `d`. Set **Input** to
+`needed — owner live-test pass or fail`.
+
+Write all three, in the **Do next** line (details can sit in the body if the
+line would overflow):
+
+1. The branch and checkout path that contain the change.
+2. How to boot *that* tree: stop the running primary stack first if it holds
+   the same ports, then run this tree's start command. If this session *is*
+   the primary checkout and HEAD already has the change, say to restart the
+   dev server so the running process picks it up.
+3. The one action that would prove the symptom is gone.
+
+Never:
+
+- Treat an app started from a different checkout as the test.
+- Say the bug/feature is done, or ask the owner to “reload and try”, while
+  HEAD of their running checkout does not contain the change.
+- Ask for owner live-test before coder verify is green.
+- Skip this step for a user-visible app change. Skip only when the change
+  cannot be seen there (docs, CI, scripts); say that in **You are here**.
+
+Pass → next numbered step. Fail → stay on this track; the next step is
+diagnosis, not push.
+
+## Session end
+
+Once this task is **pushed or parked**, this session is finished. Old chat is
+contamination for the next fix or feature.
+
+**Do next:** Close this session. Open a new session for any new task.
+
+- **Input:** `needed — close this session`. Omit “reply `d`” — the owner
+  closes the session; the agent cannot.
+- Do not ask what to work on next. Do not offer a new `fix/` / `feat/`
+  branch. Do not start the next task here, even if the owner names it in the
+  same turn as `p` or after close-out — tell them to paste that request into
+  a **new** session.
+- After `p`, switch to the default branch (worktree clean) and emit the
+  block above. Do not `git switch -c fix/<next-thing>`.
+
+Unfinished work in this session is different: [Starting a second task while
+one is open](#starting-a-second-task-while-one-is-open) still applies until
+the current task is pushed or parked.
 
 ## Starting a second task while one is open
 
-Ask three questions, in order:
+If the current task is already pushed or parked, do not start a second task
+here — [Session end](#session-end).
 
-1. **Is the current work committed?** If yes → safe to start anything. Go.
+Otherwise ask three questions, in order:
+
+1. **Is the current work committed?** If yes → the bytes are safe, but do not
+   start the next task in this session once this one is pushed or parked.
 2. **Do the two tasks touch the same files?** Run `git status --short` and
    compare against the files the new task will touch.
-   - **Overlap** → do not start. Finish the current slice to its next commit
-     point (Track A step 6 / Track B step 7), then switch. Interleaved edits to
-     one file cannot be untangled later.
+    - **Overlap** → do not start. Finish the current slice to its next commit
+      point (Track A step 6 / Track B step 8), then switch. Interleaved edits to
+      one file cannot be untangled later.
    - **No overlap** → safe, but checkpoint first.
 3. **Is the current work green?**
    - **Green** → commit it now, even mid-plan. A green slice is always worth a

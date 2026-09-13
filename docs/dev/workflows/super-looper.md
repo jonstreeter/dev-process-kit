@@ -332,7 +332,7 @@ the exact prompt the next conductor would have built.
 - A WIP commit only when stopping mid-phase. Never squash.
 - In-phase, the worker runs only the packed `verify:` command. The full
   [`verify.md`](verify.md) loop runs when a row says so, or at handhold Track A
-  step 7 once the loop halts.
+   step 7 (then owner live-test) once the loop halts.
 - The conductor never re-runs the worker's checks. It runs the accept-gate.
 
 ## Blocks
@@ -363,4 +363,5 @@ archiving is the owner's call.
 2. Leave the plan `Status: In progress`.
 3. Halt and report: phases run, commits, leftovers.
 4. Hand control back to [`handhold.md`](handhold.md) at Track A step 7 (full
-   verify). Push, deploy, and archive are its steps, not this workflow's.
+   verify), then owner live-test. Push, deploy, and archive are its steps,
+   not this workflow's.

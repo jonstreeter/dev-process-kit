@@ -112,13 +112,14 @@ or what is being monitored, and a worktree verdict. It also defines the
 one-key replies (`d`, `dd`, `p`) the user can send instead of retyping the
 next step: `d` does it, `dd` keeps going until input, spend, or a machine-
 leaving step, and `p` parks the current task. **Input** states who is waiting:
-`needed` means the agent waits for the user to trigger **Do next** or act;
-`not needed` means the agent is monitoring a process whose result arrives on
-its own. Offer `d` only in the former case and only when it can trigger the
-action mechanically.
-That is what tells the user when to spec, plan, verify, commit, push, deploy,
-and archive — and whether starting a second task now is safe. Read the real
-state first (`python scripts/check_sdd_docs.py status`, `git status --short`,
+`needed — <exact input>` means progress is blocked on the owner; `not needed
+— monitoring <what>` means this session is watching background work and will
+continue when it finishes. Offer `d` only when Input is `needed — reply d to …`.
+That is what tells the user when to spec, plan, verify, owner live-test,
+commit, push, deploy, and archive. After a task is pushed or parked, it tells
+the user to close this session and start a new one for the next task rather
+than continuing here. Read the real state first
+(`python scripts/check_sdd_docs.py status`, `git status --short`,
 `git log --oneline -3`, `git stash list`).
 
 ## Building an Approved Plan
@@ -130,7 +131,7 @@ follow it: the session holding the conversation becomes the conductor, and each
 phase is implemented by one **fresh** worker session that receives a context
 pack — that phase's acceptance, files, verify command, and nothing else. One
 commit per proven phase; the loop halts on a hard block. Handhold Track A steps
-4–6 belong to that loop; steps 7–10 come back here.
+4–6 belong to that loop; steps 7–11 come back here.
 
 If this harness cannot spawn a fresh worker session, say so and stop — do not
 run the phases in one session and call it the same workflow.
