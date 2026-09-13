@@ -13,8 +13,9 @@ their own copies. How that layering is enforced is in
 docs/dev/
   README.md              ← this file: the workflow
   principles.md          ← how to work: necessity test + laziness ladder
+  design-system/         ← universal UI/UX principles (fundamentals/) & reference library
   harnesses/             ← one thin adapter per tool; the layering rules
-  reviewers/             ← adversarial + specialist review lenses
+  reviewers/             ← adversarial + specialist review lenses (architecture, code, UX, a11y)
   workflows/             ← task workflows: handhold, plan-feature, review-prd,
                            super-looper, verify
   specs/                 ← design specs (dated), _TEMPLATE.md, archive/

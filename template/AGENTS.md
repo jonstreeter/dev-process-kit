@@ -42,6 +42,14 @@ directly targets them:
 - Run the smallest relevant check first; broaden only when a change crosses
   component boundaries.
 
+## Interface Work
+
+Before editing, adding, restyling, or reviewing any UI surface, token, or CSS file:
+
+1. Read [`docs/dev/design-system/fundamentals/README.md`](docs/dev/design-system/fundamentals/README.md) — universal UI/UX principles (visual hierarchy, spacing rhythm, type scale, interaction/focus states, touch targets, motion, cognitive load, WCAG detail) and the curated reference library.
+2. If the project defines a governing schema or token set, project-specific contracts outrank universal principles.
+3. For ease-of-use or accessibility reviews, apply the `gui-ux-expert` and `accessibility-cognition-auditor` review lenses in `docs/dev/reviewers/`.
+
 ## Spec-Driven Development
 
 The process — spec → plan → build → verify → handoff — the review lenses, and
@@ -155,4 +163,5 @@ plan > brainstorm notes. Never let an old plan override a newer user request.
 | Doing a specific task | [`docs/dev/workflows/`](docs/dev/workflows/) |
 | Building an approved plan | [`docs/dev/workflows/super-looper.md`](docs/dev/workflows/super-looper.md) |
 | Reviewing anything | [`docs/dev/reviewers/`](docs/dev/reviewers/) |
+| Doing UI/UX design or interface reviews | [`docs/dev/design-system/fundamentals/README.md`](docs/dev/design-system/fundamentals/README.md) |
 | Wiring or questioning a tool's automation | [`docs/dev/harnesses/README.md`](docs/dev/harnesses/README.md) |

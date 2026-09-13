@@ -71,7 +71,8 @@ Add `--dry-run` to see what would change without writing anything.
 | `README.md` | The flow: spec → plan → build → verify → handoff, plus the three tiers that stop the ceremony applying to everything | Read at the start of any planning, review, or verification task |
 | `principles.md` | The necessity test (MSW) and the laziness ladder (Ponytail) — *how* to work, as opposed to what to work on | Read when planning, building, reviewing, or deciding whether to build at all. Deliberately **not** in `AGENTS.md`: that file is loaded every turn, and a per-turn budget spent on philosophy is a budget not spent on repo facts |
 | `harnesses/` | The layering contract above, one adapter note per tool, and how to add a new one | Read when wiring a tool or when tempted to put a rule in a tool's config |
-| `reviewers/` | Adversarial review lenses, and `writing-a-lens.md` on building ones specific to your domain | Adopted inline by any harness; spawned as subagents only if you explicitly ask |
+| `design-system/fundamentals/` | Universal UI/UX principles (vendored TypeUI) and curated design reference library | Read when building, restyling, or reviewing any UI/UX surface |
+| `reviewers/` | Adversarial review lenses (architecture, code, planning, simplification, GUI/UX, accessibility) | Adopted inline by any harness; spawned as subagents only if you explicitly ask |
 | `workflows/` | `plan-feature`, `review-prd`, `verify` — task recipes any tool can follow | Read directly, or wired as a slash command that *points* at the file |
 | `specs/`, `plans/`, `adr/`, `handoffs/` | The durable artifacts, each with a `_TEMPLATE.md` that validates the moment it is copied | Copied by hand or by an agent; checked by `validate` |
 | `contracts.json` | Optional registry mapping durable code paths → the specs and ADRs that govern them | Queried by `preflight`; enforced by hooks, pre-commit, and CI |

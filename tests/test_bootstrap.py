@@ -40,6 +40,9 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         ".cursor/rules/sdd.mdc",
         ".pre-commit-config.yaml",
         ".github/workflows/sdd.yml",
+        "docs/dev/design-system/fundamentals/README.md",
+        "docs/dev/reviewers/gui-ux-expert.md",
+        "docs/dev/reviewers/accessibility-cognition-auditor.md",
     ):
         assert (tmp_path / expected).is_file(), expected
 

@@ -5,6 +5,14 @@
 Restructures the kit around an explicit three-layer split (process / capability
 / adapter) and fixes enforcement that was silently not running.
 
+### Added — universal design fundamentals and interface review lenses
+
+- **Universal Design Fundamentals layer.** Vendored in `docs/dev/design-system/fundamentals/` (TypeUI, MIT) covering UI principles, 30 UX laws, spacing grids, typography, and WCAG 2.2 AA accessibility detail. Includes a curated reference library for real-world design choices (Refero, Mobbin, Rune Icons, Lucide, Neuform, Aura, DesignMD).
+- **GUI & Ease-of-Use specialist review lens.** Added `docs/dev/reviewers/gui-ux-expert.md` for human factors, progressive disclosure, and cognitive load reduction across project interfaces.
+- **Accessibility & Cognitive-Load review lens.** Added `docs/dev/reviewers/accessibility-cognition-auditor.md` for WCAG 2.2 Level AA conformance, touch targets, contrast, and focus management.
+- **Installer support.** `bootstrap.py` now copies the `docs/dev/design-system/fundamentals/` tree into target repos alongside workflows, reviewers, and test suites.
+- **Agent guidance.** Added the `Interface Work` section to `template/AGENTS.md`.
+
 ### Fixed — enforcement that was quietly off
 
 - **Recursive globs.** `contracts.json` patterns were matched with

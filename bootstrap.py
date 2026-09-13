@@ -52,6 +52,7 @@ COPY_TREES: tuple[str, ...] = (
     "docs/dev/workflows",
     "docs/dev/reviewers",
     "docs/dev/harnesses",
+    "docs/dev/design-system/fundamentals",
     "tests",
 )
 
