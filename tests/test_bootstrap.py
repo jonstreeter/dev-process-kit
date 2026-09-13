@@ -50,8 +50,10 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         encoding="utf-8"
     )
     assert "## Shortcuts" in handhold
-    assert 'append "— reply `d`" only when Input is needed' in handhold
-    assert "not needed — awaiting/monitoring a process" in handhold
+    assert 'append "— reply `d`" only when Input is `needed — reply d to …`' in handhold
+    assert "not needed — monitoring <what>" in handhold
+    assert "## Owner live-test" in handhold
+    assert "## Session end" in handhold
     # The two workflows are wired to each other; installing one without the
     # hand-off text leaves the build loop unreachable from the compass.
     assert "super-looper.md" in handhold
