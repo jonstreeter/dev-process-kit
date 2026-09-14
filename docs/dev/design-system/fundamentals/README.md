@@ -26,6 +26,8 @@ Read the schema first, then load only the module you need. These files are large
 | [typography-principles.md](typography-principles.md) | Type system foundations, modular scale, readability & measure, responsive type, brand tone through type |
 | [accessibility.md](accessibility.md) | WCAG compliance detail — contrast, color-as-information, focus visibility, keyboard navigation, motion safety, target sizes, text spacing, semantic structure, ARIA |
 
+For *which* transition or effect package to reach for, read [`../motion/README.md`](../motion/README.md) after this file. Do not load that catalog unless the task is motion, loading, or agent-status UI.
+
 ## What these files are NOT
 
 They do not define workflow phases, quality gates, anti-pattern catalogs, or project-specific design tokens. Those live in [`docs/dev/README.md`](../../README.md), [`docs/dev/workflows/`](../../workflows/), and [`docs/dev/reviewers/`](../../reviewers/).
@@ -48,7 +50,9 @@ When exploring UI variations, auditing layouts, seeking pattern precedents, or g
 - **[Phosphor Icons](https://phosphoricons.com/)** & **[Heroicons](https://heroicons.com/)** — Alternative clean, consistent stroke-based families.
 
 ### Motion & Transitions
-- **[Transitions.dev](https://transitions.dev)** — Copy-paste (and agent-skill) collection of small essential UI transitions — card resize, toasts, tabs, skeleton reveal, icon swap, streaming text. Use for entrance, feedback, and state-change motion; still apply `prefers-reduced-motion` and the static-fallback rules in `ui-principles.md` / `accessibility.md`.
+- **Kit catalog:** [`../motion/README.md`](../motion/README.md) — ingest notes, default policy, and when to use CSS vs a React effect package.
+- **[Transitions.dev](https://transitions.dev)** — Copy-paste (and agent-skill) collection of small essential UI transitions. Install with `npx skills add Jakubantalik/transitions.dev`. Still apply `prefers-reduced-motion` and the static-fallback rules in `ui-principles.md` / `accessibility.md`.
+- **[Libraries.dev](https://libraries.dev)** — MIT React effect packages for agent UIs: `border-beam`, `thinking-orbs`, `liquid-gooey`, `metal-fx`, `img-fx`. Use one signature effect per surface. Details in [`../motion/libraries-dev.md`](../motion/libraries-dev.md).
 
 ### AI Design Systems & DESIGN.md Directories
 - **[TypeUI](https://typeui.sh)** — Universal UI/UX foundation, vendored locally in this directory.
