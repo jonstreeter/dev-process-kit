@@ -47,6 +47,9 @@ When exploring UI variations, auditing layouts, seeking pattern precedents, or g
 - **[Lucide](https://lucide.dev/)** — Primary icon set used in Studio components (`StagePanel.tsx`).
 - **[Phosphor Icons](https://phosphoricons.com/)** & **[Heroicons](https://heroicons.com/)** — Alternative clean, consistent stroke-based families.
 
+### Motion & Transitions
+- **[Transitions.dev](https://transitions.dev)** — Copy-paste (and agent-skill) collection of small essential UI transitions — card resize, toasts, tabs, skeleton reveal, icon swap, streaming text. Use for entrance, feedback, and state-change motion; still apply `prefers-reduced-motion` and the static-fallback rules in `ui-principles.md` / `accessibility.md`.
+
 ### AI Design Systems & DESIGN.md Directories
 - **[TypeUI](https://typeui.sh)** — Universal UI/UX foundation, vendored locally in this directory.
 - **[Neuform](https://neuform.ai)** — AI design systems and component specifications.
@@ -55,4 +58,3 @@ When exploring UI variations, auditing layouts, seeking pattern precedents, or g
 - **[DesignMD](https://designmd.me)** — Rulesets and style contracts for AI design pair-programming.
 - **[Hyperbrowser Design-MD](https://design-md.hyperbrowser.ai)** — Markdown design system and style guide generator for agentic coding.
 - **[Open Design](https://open-design.ai)** — Open-source design system and UI pattern reference for AI development.
-
