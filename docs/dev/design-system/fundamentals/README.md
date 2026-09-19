@@ -62,3 +62,23 @@ When exploring UI variations, auditing layouts, seeking pattern precedents, or g
 - **[DesignMD](https://designmd.me)** — Rulesets and style contracts for AI design pair-programming.
 - **[Hyperbrowser Design-MD](https://design-md.hyperbrowser.ai)** — Markdown design system and style guide generator for agentic coding.
 - **[Open Design](https://open-design.ai)** — Open-source design system and UI pattern reference for AI development.
+
+### UI Kits, Component Libraries & Interaction Utilities
+- **[AICSS](http://aicss.dev)** — UI blocks for AI agent interactions.
+- **[UI Kit for AI Products](http://ui.halaska.com)** — UI components for AI products.
+- **[Bencho](http://bencho.dev)** — UI blocks for interactive AI experiences.
+- **[Built by Designers](http://builtbydesigners.com)** — Showcase of products built by designers.
+- **[Torph](http://torph.lochie.me)** — Text morphing library with zero dependencies.
+- **[TypeHug](http://typehug.aliszu.com)** — Typography utility for keeping text together.
+
+### Design Engineer Tools (curated directory)
+**[Design Engineer Tools](https://designengineer.tools/)** — James Warner's directory of 150+ tools for web design engineers, in 23 categories. The picks below are the ones useful for interface design choices. For the rest (3D, glTF, volumetric, video capture, audio, browsers, desktop apps, AI coding assistants), go to the site.
+
+- **Inspiration:** [60fps](https://60fps.design) (motion-heavy web), [Godly](https://godly.website), [Minimal Gallery](https://minimal.gallery), [Saaspo](https://saaspo.com) (SaaS product UI), [Supahero](https://supahero.io) (hero sections), [Design Spells](https://designspells.com) (micro-interaction details), [Game UI Database](https://gameuidatabase.com) and [HUDS+GUIS](https://hudsandguis.com) (dense/HUD interfaces), [loadmo.re](https://loadmo.re) (loading states), [Same Energy](https://same.energy) (visual similarity search), [Cosmos](https://cosmos.so), [Layers](https://layers.to/explore).
+- **Components:** [shadcn/ui](https://ui.shadcn.com) (accessible primitives), [Component Gallery](https://component.gallery) (the same component compared across design systems), [21st.dev](https://21st.dev), [Motion Primitives](https://motion-primitives.com), [React Bits](https://reactbits.dev), [Fancy Components](https://fancycomponents.dev), [NumberFlow](https://number-flow.barvian.me) (animated numbers).
+- **Color & motion utilities:** [OKLCH Color Picker](https://oklch.com), [Color.review](https://color.review) (contrast checks), [Easing Functions](https://easings.net), [Easing Editor](https://animejs.com/easing-editor), [Easing Gradients](https://larsenwork.com/easing-gradients/), [SVGOMG](https://jakearchibald.github.io/svgomg/) (SVG optimization).
+- **Fonts:** [Fontshare](https://fontshare.com), [Free Faces](https://freefaces.gallery), [UNCUT](https://uncut.wtf), [Fonts In Use](https://fontsinuse.com) (type in real-world context).
+- **Design, prototyping & motion tools:** [Figma](https://figma.com), [Penpot](https://penpot.app) (open source), [Framer](https://framer.com), [Paper](https://paper.design), [Rive](https://rive.app), [Jitter](https://jitter.video), [Lottielab](https://lottielab.com), [Theatre.js](https://theatrejs.com).
+- **Shaders & visual effects:** [ShaderToy](https://shadertoy.com), [cables](https://cables.gl), [NodeToy](https://nodetoy.co), [Unicorn.studio](https://unicorn.studio).
+- **Whiteboarding:** [Excalidraw](https://excalidraw.com), [tldraw](https://tldraw.com).
+
