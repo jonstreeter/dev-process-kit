@@ -42,7 +42,9 @@ HEREDOC = re.compile(
 # (regex, what to do instead)
 BYPASS_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
-        re.compile(r"(?:^|\s)--no-verify(?:\s|$)"),
+        # git accepts any unambiguous prefix of a long option, so --no-veri
+        # and --no-verif mean --no-verify too.
+        re.compile(r"(?:^|\s)--no-veri[a-z]*(?:\s|=|$)"),
         "Fix what the pre-commit hook reported instead of skipping it.",
     ),
     (
@@ -65,6 +67,23 @@ BYPASS_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"core\.hooksPath\s*=\s*(?:/dev/null|''|\"\"|\s|$)"),
         "That unsets the repo's hook path.",
     ),
+    (
+        re.compile(r"(?:^|\s)-c\s*core\.hooksPath\s*=|\bgit\s+config\b[^;&|]*\bcore\.hooksPath\b", re.IGNORECASE),
+        "Pointing core.hooksPath elsewhere replaces the repo's hooks. Ask the user to change it.",
+    ),
+    (
+        re.compile(r"\bpre-commit\s+uninstall\b"),
+        "That removes the commit hooks. Fix what they report instead.",
+    ),
+)
+
+# Checked whether or not a hook-running command is present: these disable
+# the hooks themselves, so there is no `git commit` in the same command.
+HOOK_FILES = re.compile(r"\.git[/\\]hooks\b")
+TAMPER_VERBS = re.compile(
+    r"(?:^|[\s;&|(])(?:rm|rmdir|mv|del|erase|unlink|truncate|chmod|ln|Remove-Item|Move-Item|Rename-Item|Clear-Content)\b"
+    r"|(?<![<>])>{1,2}\s*['\"]?\S*\.git[/\\]hooks",
+    re.IGNORECASE,
 )
 
 
@@ -82,6 +101,13 @@ def strip_heredocs(command: str) -> str:
 def check(command: str) -> str | None:
     """Return an explanation if *command* bypasses the gates, else None."""
     candidate = strip_heredocs(command)
+    for part in re.split(r"(?:&&|\|\||;|\n)", candidate):
+        if HOOK_FILES.search(part) and TAMPER_VERBS.search(part):
+            return (
+                "Blocked: this command changes or removes the repository's git hooks.\n"
+                "Fix what the hook reported instead. If the hook itself is wrong, "
+                "ask the user to change it in a commit of its own."
+            )
     if not HOOK_RUNNING.search(candidate):
         return None
     for pattern, advice in BYPASS_PATTERNS:
