@@ -9,8 +9,9 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -245,10 +246,10 @@ COMPLETED_PLAN_STATUSES = {"Done"}
 def _validate_archive_required(
     root: Path,
     path: Path,
-    status: str,
+    status: str | None,
     completed_statuses: set[str],
 ) -> list[Violation]:
-    if status not in completed_statuses:
+    if status is None or status not in completed_statuses:
         return []
     relative = _relative(path, root)
     if "/archive/" not in relative:
@@ -451,7 +452,7 @@ def _authority_status(path: Path) -> str | None:
     return None
 
 
-@lru_cache(maxsize=None)
+@cache
 def _glob_regex(pattern: str) -> re.Pattern[str]:
     """Compile a repo-relative glob into an anchored regex.
 
@@ -725,7 +726,7 @@ class ContractRegistryError(RuntimeError):
         self.violations = violations
 
 
-def preflight_paths(root: Path, paths: list[str | Path]) -> list[dict[str, Any]]:
+def preflight_paths(root: Path, paths: Sequence[str | Path]) -> list[dict[str, Any]]:
     """Return the contract domains governing *paths*.
 
     Raises ContractRegistryError if the registry is present but invalid.

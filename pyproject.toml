@@ -1,0 +1,21 @@
+# Tool configuration for the kit's own CI. The kit is not a Python package;
+# projects get its scripts copied in by bootstrap.py.
+
+[tool.ruff]
+target-version = "py39"   # what macOS ships as /usr/bin/python3
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE"]
+ignore = [
+    "E501",    # long strings in messages and test fixtures read better unwrapped
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Hooks must never fail the tool call on their own bug: the blind catch is the point.
+"scripts/sdd_*.py" = ["BLE001"]
+
+[tool.mypy]
+python_version = "3.9"
+files = ["scripts", "bootstrap.py"]
+warn_unused_ignores = true
