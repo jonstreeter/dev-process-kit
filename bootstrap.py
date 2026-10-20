@@ -5,24 +5,32 @@ Portable on purpose: the kit is harness-agnostic, so its installer must not
 assume PowerShell, a shell, or an OS. If bootstrap only runs on one platform,
 "works with any tool" is not true.
 
-    python bootstrap.py [DESTINATION] [--force] [--dry-run]
+    python3 bootstrap.py [DESTINATION] [--force] [--dry-run] [--with-ui | --without-ui]
+                         [--python NAME]
 
 Existing files are skipped unless --force. `.claude/settings.json` is always
 merged rather than overwritten, because it also holds the user's permissions
 and environment.
+
+UI/UX material (design-system docs, the GUI and accessibility lenses, the
+"Interface Work" section of AGENTS.md) is installed only with --with-ui. The
+choice is remembered in the version stamp, so updates keep it.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
-import shutil
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
 VERSION_STAMP = ".dev-process-kit.json"
+VERSION = (KIT / "VERSION").read_text(encoding="utf-8").strip() if (KIT / "VERSION").is_file() else "unknown"
 
 # Files copied verbatim: (source relative to kit, destination relative to repo)
 COPY: tuple[tuple[str, str], ...] = (
@@ -52,10 +60,24 @@ COPY_TREES: tuple[str, ...] = (
     "docs/dev/workflows",
     "docs/dev/reviewers",
     "docs/dev/harnesses",
+)
+
+# Installed only with --with-ui: a project with no interface should not carry,
+# or load every turn, guidance about one.
+UI_TREES: tuple[str, ...] = (
     "docs/dev/design-system/fundamentals",
     "docs/dev/design-system/motion",
-    "tests",
 )
+UI_FILES: frozenset[str] = frozenset(
+    {
+        "docs/dev/reviewers/gui-ux-expert.md",
+        "docs/dev/reviewers/accessibility-cognition-auditor.md",
+    }
+)
+UI_BLOCK = re.compile(r"[ \t]*<!-- ui:start -->.*?<!-- ui:end -->[ \t]*\n?", re.DOTALL)
+
+# The kit's own tests stay in the kit. They test the scripts at the pinned
+# version upstream; copying them into a project mixes them into its suite.
 
 # Files the setup instructions tell you to customize. --force must not eat
 # them: the documented update path would otherwise destroy the repo map, the
@@ -72,9 +94,17 @@ CUSTOMIZED: frozenset[str] = frozenset(
     }
 )
 
-# Tests of the installer itself. They import bootstrap.py, which is not copied
-# into the destination, so shipping them would break the target repo's CI.
-KIT_ONLY: frozenset[str] = frozenset({"tests/test_bootstrap.py"})
+
+def default_python() -> str:
+    """Interpreter name for hook commands. macOS and most Linux ship only
+    `python3`; Windows installs `python` (its `python3` is often a Store stub).
+    A hook that names a missing interpreter fails silently in some harnesses,
+    which turns the gate off without anyone noticing."""
+    return "python" if os.name == "nt" else "python3"
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 # Directories that must exist in a fresh clone, so they carry a .gitkeep.
 KEEP_DIRS: tuple[str, ...] = (
@@ -93,12 +123,30 @@ GITIGNORE_LINES = (
 
 
 class Installer:
-    def __init__(self, dest: Path, force: bool, dry_run: bool) -> None:
+    def __init__(
+        self,
+        dest: Path,
+        force: bool,
+        dry_run: bool,
+        ui: bool = False,
+        python: str | None = None,
+    ) -> None:
         self.dest = dest
         self.force = force
         self.dry_run = dry_run
+        self.ui = ui
+        self.python = python or default_python()
         self.actions: list[str] = []
         self.pending_merges: list[str] = []
+        # Pure kit files as installed, by hash: `check_sdd_docs.py validate`
+        # flags local edits that the next update would overwrite.
+        self.installed: dict[str, str] = {}
+
+    def render(self, source: Path) -> bytes:
+        data = source.read_bytes()
+        if self.ui or source.suffix not in {".md", ".mdc"}:
+            return data
+        return UI_BLOCK.sub("", data.decode("utf-8")).encode("utf-8")
 
     def log(self, verb: str, target: str) -> None:
         self.actions.append(verb)
@@ -109,22 +157,28 @@ class Installer:
         target = self.dest / target_rel
         if not source.is_file():
             return
-        if target.exists() and source.read_bytes() == target.read_bytes():
+        data = self.render(source)
+        pure = target_rel not in CUSTOMIZED
+        if target.exists() and data == target.read_bytes():
+            if pure:
+                self.installed[target_rel] = _sha(data)
             self.log("SAME", target_rel)
             return
         if target.exists() and not self.force:
             self.log("SKIP", f"{target_rel} (exists; use --force)")
             return
-        if target.exists() and target_rel in CUSTOMIZED:
+        if target.exists() and not pure:
             sidecar = target.with_name(target.name + ".kit-new")
             if not self.dry_run:
-                shutil.copyfile(source, sidecar)
+                sidecar.write_bytes(data)
             self.pending_merges.append(target_rel)
             self.log("NEW", f"{target_rel}.kit-new (yours kept; merge by hand)")
             return
         if not self.dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+            target.write_bytes(data)
+        if pure:
+            self.installed[target_rel] = _sha(data)
         self.log("COPY", target_rel)
 
     def copy_tree(self, rel: str) -> None:
@@ -140,7 +194,7 @@ class Installer:
             }:
                 continue
             source_rel = path.relative_to(KIT).as_posix()
-            if source_rel in KIT_ONLY:
+            if source_rel in UI_FILES and not self.ui:
                 continue
             self.copy(source_rel, (Path(rel) / path.relative_to(base)).as_posix())
 
@@ -162,7 +216,9 @@ class Installer:
         target = self.dest / ".claude/settings.json"
         if not source.is_file():
             return
-        incoming = json.loads(source.read_text(encoding="utf-8"))
+        incoming = json.loads(
+            source.read_text(encoding="utf-8").replace("{{PYTHON}}", self.python)
+        )
         if not target.exists():
             if not self.dry_run:
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -226,7 +282,14 @@ class Installer:
                 )
             except (OSError, json.JSONDecodeError):
                 previous = ""
-        payload = {"source": "dev-process-kit", "revision": revision}
+        payload = {
+            "source": "dev-process-kit",
+            "version": VERSION,
+            "revision": revision,
+            "ui": self.ui,
+            "python": self.python,
+            "files": dict(sorted(self.installed.items())),
+        }
         if not self.dry_run:
             stamp_path.write_text(
                 json.dumps(payload, indent=2) + "\n", encoding="utf-8"
@@ -235,6 +298,14 @@ class Installer:
             self.log("STAMP", f"{previous[:12]} -> {revision[:12]}")
         else:
             self.log("STAMP", f"{VERSION_STAMP} ({revision[:12]})")
+
+
+def read_stamp(dest: Path) -> dict | None:
+    try:
+        value = json.loads((dest / VERSION_STAMP).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -246,6 +317,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dry-run", action="store_true", help="report what would change, write nothing"
     )
+    ui = parser.add_mutually_exclusive_group()
+    ui.add_argument(
+        "--with-ui", dest="ui", action="store_true", default=None,
+        help="also install UI/UX docs and lenses (remembered for updates)",
+    )
+    ui.add_argument("--without-ui", dest="ui", action="store_false")
+    parser.add_argument(
+        "--python",
+        help="interpreter name hooks should call (default: remembered, else "
+        f"{default_python()!r} on this OS)",
+    )
     args = parser.parse_args(argv)
 
     dest = Path(args.destination).resolve()
@@ -256,10 +338,20 @@ def main(argv: list[str] | None = None) -> int:
         print("Refusing to bootstrap the kit into itself.", file=sys.stderr)
         return 1
 
-    installer = Installer(dest, args.force, args.dry_run)
+    previous = read_stamp(dest)
+    if args.ui is not None:
+        ui_choice = args.ui
+    elif previous is not None:
+        # Installs from before UI became optional always had it: keep it.
+        ui_choice = bool(previous.get("ui", True))
+    else:
+        ui_choice = False
+    python = args.python or (previous or {}).get("python") or default_python()
+
+    installer = Installer(dest, args.force, args.dry_run, ui=ui_choice, python=python)
     for source_rel, target_rel in COPY:
         installer.copy(source_rel, target_rel)
-    for tree in COPY_TREES:
+    for tree in COPY_TREES + (UI_TREES if ui_choice else ()):
         installer.copy_tree(tree)
     installer.keep_dirs()
     installer.merge_claude_settings()
@@ -290,9 +382,10 @@ def main(argv: list[str] | None = None) -> int:
         "  4. First contract? Copy docs/dev/contracts.example.json ->\n"
         "     docs/dev/contracts.json and edit it.\n"
         "  5. pre-commit install\n"
-        "  6. Verify: python scripts/check_sdd_docs.py validate\n"
-        "             python -m pytest tests -q\n"
-        "             python scripts/check_sdd_docs.py status"
+        f"  6. Verify: {python} scripts/check_sdd_docs.py validate\n"
+        f"             {python} scripts/check_sdd_docs.py status\n"
+        "  7. Protect the default branch so the `sdd` CI job must pass before\n"
+        "     merge. That, not any local hook, is the gate that holds."
     )
     return 0
 

@@ -23,18 +23,20 @@ repos:
       - id: check-yaml
 
   # --- SDD process gates. -------------------------------------------------
+  # `language: python` makes pre-commit supply the interpreter, so `python`
+  # in `entry` works on macOS (which has no `python` on PATH) and Windows alike.
   - repo: local
     hooks:
       - id: sdd-contracts
         name: SDD contract structure
-        language: system
+        language: python
         entry: python scripts/check_sdd_docs.py validate
         files: ^(docs/dev/|AGENTS\.md$|CLAUDE\.md$|\.claude/settings\.json$|scripts/(check_sdd_docs|sdd_contract_hook|sdd_tripwire|sdd_bypass_guard)\.py$)
         pass_filenames: false
 
       - id: sdd-plan-tracker
         name: SDD plan tracker freshness
-        language: system
+        language: python
         # Advisory: prints a reminder when code lands without touching an
         # in-progress plan. Add --strict to make it blocking once the habit is
         # established -- a gate that misfires teaches people to bypass gates,

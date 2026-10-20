@@ -28,6 +28,7 @@ Deliberately dependency-free: works on workstations without ``jq``.
 from __future__ import annotations
 
 import json
+import os
 import sys
 
 # (path prefix, prefix-is-directory, description)
@@ -47,9 +48,24 @@ GUIDANCE = (
 )
 
 
-def guarded_surface(file_path: str) -> str | None:
+def repo_relative(file_path: str, root: str | None) -> str:
+    """*file_path* relative to the repository root, lower-cased, ``/``-separated.
+
+    Harnesses pass absolute paths (Claude Code always does), so a guarded
+    prefix like ``migrations/`` must be compared against the path *inside* the
+    repo, not against ``/home/me/repo/migrations/...``.
+    """
+    normalized = file_path.replace("\\", "/")
+    if root:
+        root_norm = root.replace("\\", "/").rstrip("/")
+        if normalized.lower().startswith(root_norm.lower() + "/"):
+            normalized = normalized[len(root_norm) + 1 :]
+    return normalized.lower().lstrip("/").removeprefix("./")
+
+
+def guarded_surface(file_path: str, root: str | None = None) -> str | None:
     """Return the guarded-surface description for *file_path*, else ``None``."""
-    normalized = file_path.replace("\\", "/").lower().lstrip("/")
+    normalized = repo_relative(file_path, root)
     for prefix, is_directory, surface in GUARDED:
         prefix = prefix.lower()
         if normalized.startswith(prefix) if is_directory else normalized == prefix:
@@ -71,7 +87,8 @@ def main() -> int:
     if not isinstance(file_path, str) or not file_path:
         return 0
 
-    surface = guarded_surface(file_path)
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd")
+    surface = guarded_surface(file_path, root if isinstance(root, str) else None)
     if surface is None:
         return 0
 

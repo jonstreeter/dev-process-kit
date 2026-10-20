@@ -40,12 +40,6 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         ".cursor/rules/sdd.mdc",
         ".pre-commit-config.yaml",
         ".github/workflows/sdd.yml",
-        "docs/dev/design-system/fundamentals/README.md",
-        "docs/dev/design-system/motion/README.md",
-        "docs/dev/design-system/motion/libraries-dev.md",
-        "docs/dev/design-system/motion/transitions-dev.md",
-        "docs/dev/reviewers/gui-ux-expert.md",
-        "docs/dev/reviewers/accessibility-cognition-auditor.md",
     ):
         assert (tmp_path / expected).is_file(), expected
 
@@ -157,15 +151,91 @@ def test_refuses_to_install_into_itself() -> None:
     assert bootstrap.main([str(bootstrap.KIT)]) == 1
 
 
-def test_installer_only_tests_are_not_shipped(tmp_path: Path) -> None:
-    """They import bootstrap.py, which the destination does not have.
+UI_SURFACE = (
+    "docs/dev/design-system/fundamentals/README.md",
+    "docs/dev/design-system/motion/README.md",
+    "docs/dev/design-system/motion/libraries-dev.md",
+    "docs/dev/design-system/motion/transitions-dev.md",
+    "docs/dev/reviewers/gui-ux-expert.md",
+    "docs/dev/reviewers/accessibility-cognition-auditor.md",
+)
 
-    Shipping them makes the target repo's very first CI run fail on a
-    collection error.
-    """
+
+def test_kit_tests_are_not_shipped(tmp_path: Path) -> None:
+    """The kit's tests stay upstream; a project's test suite is its own."""
     bootstrap.main([str(tmp_path)])
-    assert (tmp_path / "tests/test_check_sdd_docs.py").is_file()
-    assert not (tmp_path / "tests/test_bootstrap.py").exists()
+    assert not (tmp_path / "tests").exists()
+
+
+def test_ui_material_is_opt_in(tmp_path: Path) -> None:
+    bootstrap.main([str(tmp_path)])
+    for rel in UI_SURFACE:
+        assert not (tmp_path / rel).exists(), rel
+    agents = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert "Interface Work" not in agents
+    assert "design-system" not in agents
+    assert "ui:start" not in agents
+
+
+def test_with_ui_installs_it_and_is_remembered(tmp_path: Path) -> None:
+    bootstrap.main([str(tmp_path), "--with-ui"])
+    for rel in UI_SURFACE:
+        assert (tmp_path / rel).is_file(), rel
+    assert "## Interface Work" in (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    (tmp_path / "docs/dev/reviewers/gui-ux-expert.md").unlink()
+    bootstrap.main([str(tmp_path), "--force"])  # no flag: the stamp decides
+    assert (tmp_path / "docs/dev/reviewers/gui-ux-expert.md").is_file()
+
+
+def test_stamps_from_before_optional_ui_keep_ui(tmp_path: Path) -> None:
+    (tmp_path / bootstrap.VERSION_STAMP).write_text(
+        json.dumps({"source": "dev-process-kit", "revision": "abc"}), encoding="utf-8"
+    )
+    bootstrap.main([str(tmp_path)])
+    assert (tmp_path / "docs/dev/design-system/fundamentals/README.md").is_file()
+
+
+def test_hooks_call_an_interpreter_that_exists(tmp_path: Path) -> None:
+    bootstrap.main([str(tmp_path)])
+    settings = (tmp_path / ".claude/settings.json").read_text(encoding="utf-8")
+    assert "{{PYTHON}}" not in settings
+    assert f'"{bootstrap.default_python()} \\"$CLAUDE_PROJECT_DIR' in settings
+
+
+def test_python_override_is_remembered(tmp_path: Path) -> None:
+    bootstrap.main([str(tmp_path), "--python", "py -3"])
+    bootstrap.main([str(tmp_path), "--force"])
+    settings = json.loads((tmp_path / ".claude/settings.json").read_text(encoding="utf-8"))
+    commands = [
+        hook["command"]
+        for groups in settings["hooks"].values()
+        for group in groups
+        for hook in group["hooks"]
+    ]
+    assert commands and all(command.startswith("py -3 ") for command in commands)
+
+
+def test_stamp_records_version_and_pure_file_hashes(tmp_path: Path) -> None:
+    bootstrap.main([str(tmp_path)])
+    stamp = json.loads((tmp_path / bootstrap.VERSION_STAMP).read_text(encoding="utf-8"))
+    assert stamp["version"] == bootstrap.VERSION
+    assert "scripts/check_sdd_docs.py" in stamp["files"]
+    assert "AGENTS.md" not in stamp["files"]  # customized files are the user's
+
+
+def test_validate_flags_edits_to_pure_kit_files(tmp_path: Path) -> None:
+    bootstrap.main([str(tmp_path)])
+    validator_path = tmp_path / "scripts/check_sdd_docs.py"
+    spec = importlib.util.spec_from_file_location("installed_validator", validator_path)
+    assert spec and spec.loader
+    validator = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = validator
+    spec.loader.exec_module(validator)
+    assert validator._validate_kit_drift(tmp_path) == []
+    reviewer = tmp_path / "docs/dev/reviewers/architect.md"
+    reviewer.write_text(reviewer.read_text(encoding="utf-8") + "\nlocal tweak\n", encoding="utf-8")
+    codes = [v.code for v in validator._validate_kit_drift(tmp_path)]
+    assert codes == ["kit-file-drift"]
 
 
 def test_force_preserves_customized_files(tmp_path: Path) -> None:

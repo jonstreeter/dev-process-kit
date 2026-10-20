@@ -42,6 +42,7 @@ directly targets them:
 - Run the smallest relevant check first; broaden only when a change crosses
   component boundaries.
 
+<!-- ui:start -->
 ## Interface Work
 
 Before editing, adding, restyling, or reviewing any UI surface, token, or CSS file:
@@ -50,6 +51,7 @@ Before editing, adding, restyling, or reviewing any UI surface, token, or CSS fi
 2. If the work is a transition, loader, or agent-status treatment, also read [`docs/dev/design-system/motion/README.md`](docs/dev/design-system/motion/README.md). Prefer a transitions.dev CSS recipe; reach for a libraries.dev package only when CSS cannot honestly do the effect.
 3. If the project defines a governing schema or token set, project-specific contracts outrank universal principles.
 4. For ease-of-use or accessibility reviews, apply the `gui-ux-expert` and `accessibility-cognition-auditor` review lenses in `docs/dev/reviewers/`.
+<!-- ui:end -->
 
 ## Spec-Driven Development
 
@@ -164,6 +166,10 @@ plan > brainstorm notes. Never let an old plan override a newer user request.
 | Doing a specific task | [`docs/dev/workflows/`](docs/dev/workflows/) |
 | Building an approved plan | [`docs/dev/workflows/super-looper.md`](docs/dev/workflows/super-looper.md) |
 | Reviewing anything | [`docs/dev/reviewers/`](docs/dev/reviewers/) |
-| Doing UI/UX design or interface reviews | [`docs/dev/design-system/fundamentals/README.md`](docs/dev/design-system/fundamentals/README.md) |
-| Adding transitions, loaders, or agent-status effects | [`docs/dev/design-system/motion/README.md`](docs/dev/design-system/motion/README.md) |
 | Wiring or questioning a tool's automation | [`docs/dev/harnesses/README.md`](docs/dev/harnesses/README.md) |
+
+<!-- ui:start -->
+For interface work, see **Interface Work** above: the design fundamentals in
+[`docs/dev/design-system/fundamentals/`](docs/dev/design-system/fundamentals/README.md)
+and the motion catalog in [`docs/dev/design-system/motion/`](docs/dev/design-system/motion/README.md).
+<!-- ui:end -->

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -51,7 +52,32 @@ def _relative(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
+# Docs that count even before they are committed: a fresh spec or plan must be
+# linkable from its partner in the same commit.
+UNTRACKED_DOC_DIRS = ("docs/dev/specs", "docs/dev/plans", "docs/dev/handoffs")
+# Never walked when git is unavailable: generated or third-party trees.
+PRUNED_DIRS = frozenset(
+    {".git", "node_modules", ".venv", "venv", "__pycache__", ".tox", ".mypy_cache",
+     ".pytest_cache", ".ruff_cache", "dist", "build", ".sdd"}
+)
+
+
 def _tracked_files(root: Path) -> set[str]:
+    """Files git tracks under *root*, which must be the repository's top level.
+
+    A *root* nested inside some other repository (a vendored copy, a temp dir
+    under a repo at /) is treated as "not a git repository" rather than
+    silently reporting that nothing is tracked.
+    """
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if Path(top).resolve() != root.resolve():
+        raise subprocess.CalledProcessError(1, "git rev-parse", output=top)
     result = subprocess.run(
         ["git", "ls-files"],
         cwd=root,
@@ -62,23 +88,28 @@ def _tracked_files(root: Path) -> set[str]:
     return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 
+def _walk_files(root: Path, base: Path) -> set[str]:
+    """Every file under *base*, as root-relative POSIX paths, skipping PRUNED_DIRS."""
+    found: set[str] = set()
+    for directory, subdirs, files in os.walk(base):
+        subdirs[:] = [d for d in subdirs if d not in PRUNED_DIRS]
+        rel_dir = Path(directory).relative_to(root).as_posix()
+        prefix = "" if rel_dir == "." else f"{rel_dir}/"
+        found.update(prefix + name for name in files)
+    return found
+
+
 def _repository_files(root: Path) -> set[str]:
+    """Tracked files plus untracked docs. Cost is O(tracked + docs), never O(tree)."""
     try:
         tracked = _tracked_files(root)
-        return tracked | {
-            path.relative_to(root).as_posix()
-            for path in root.rglob("*")
-            if path.is_file()
-            and path.relative_to(root)
-            .as_posix()
-            .startswith(("docs/dev/specs/", "docs/dev/plans/", "docs/dev/handoffs/"))
-        }
     except (FileNotFoundError, subprocess.CalledProcessError):
-        return {
-            path.relative_to(root).as_posix()
-            for path in root.rglob("*")
-            if path.is_file()
-        }
+        return _walk_files(root, root)
+    for rel in UNTRACKED_DOC_DIRS:
+        base = root / rel
+        if base.is_dir():
+            tracked |= _walk_files(root, base)
+    return tracked
 
 
 def _markdown_files(root: Path, category: str) -> list[Path]:
@@ -103,9 +134,11 @@ def _validate_status(
     root: Path,
     path: Path,
     allowed: set[str],
+    lines: list[str] | None = None,
 ) -> tuple[list[Violation], str | None]:
     relative = _relative(path, root)
-    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    if lines is None:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
     matches = _metadata(lines, STATUS_RE)
     if not matches:
         return [
@@ -138,9 +171,11 @@ def _validate_link(
     path: Path,
     kind: str,
     repository_files: set[str],
+    lines: list[str] | None = None,
 ) -> tuple[list[Violation], str | None]:
     relative = _relative(path, root)
-    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    if lines is None:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
     matches = [item for item in _metadata(lines, LINK_RE) if item[1].group(1) == kind]
     if not matches:
         return [
@@ -331,20 +366,53 @@ def _validate_harnesses(root: Path, repository_files: set[str]) -> list[Violatio
         ".claude/skills",
     }
     for relative in sorted(repository_files):
-        if not (root / relative).is_file():
-            continue
-        if not relative.endswith(".md"):
-            continue
-        if any(
+        # Cheap string tests first; touch the disk only for real candidates.
+        if not relative.endswith(".md") or not any(
             relative == part or relative.startswith(f"{part}/")
             for part in forbidden_parts
         ):
+            continue
+        if (root / relative).is_file():
             violations.append(
                 Violation(
                     relative,
                     1,
                     "copied-harness-doc",
                     "harness must point to docs/dev instead of copying canonical content",
+                )
+            )
+    return violations
+
+
+KIT_STAMP = ".dev-process-kit.json"
+
+
+def _validate_kit_drift(root: Path) -> list[Violation]:
+    """Pure kit files edited in place.
+
+    The next update replaces them, so a local edit is lost silently. Change
+    it upstream, or move the rule into a file the kit treats as yours.
+    """
+    try:
+        stamp = json.loads((root / KIT_STAMP).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    files = stamp.get("files") if isinstance(stamp, dict) else None
+    if not isinstance(files, dict):
+        return []
+    violations: list[Violation] = []
+    for relative, expected in sorted(files.items()):
+        path = root / relative
+        if not isinstance(expected, str) or not path.is_file():
+            continue
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            violations.append(
+                Violation(
+                    relative,
+                    1,
+                    "kit-file-drift",
+                    "edited since bootstrap; the next kit update will overwrite it "
+                    "(change it upstream, or re-run bootstrap to restore it)",
                 )
             )
     return violations
@@ -441,7 +509,8 @@ def validate_contract_registry(
     root: Path, registry: dict[str, Any], repository_files: set[str] | None = None
 ) -> list[Violation]:
     violations: list[Violation] = []
-    repository_files = repository_files or _repository_files(root)
+    if repository_files is None:
+        repository_files = _repository_files(root)
     if set(registry) != {"version", "domains"}:
         violations.append(
             Violation(
@@ -973,25 +1042,32 @@ def validate_repository(root: Path) -> list[Violation]:
     repository_files = _repository_files(root)
     violations: list[Violation] = []
     for path in _markdown_files(root, "specs"):
-        status_violations, status = _validate_status(root, path, SPEC_STATUSES)
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        status_violations, status = _validate_status(root, path, SPEC_STATUSES, lines)
         violations.extend(status_violations)
         violations.extend(
             _validate_archive_required(root, path, status, COMPLETED_SPEC_STATUSES)
         )
-        link_violations, target = _validate_link(root, path, "Plan", repository_files)
+        link_violations, target = _validate_link(
+            root, path, "Plan", repository_files, lines
+        )
         violations.extend(link_violations)
         violations.extend(_validate_archive_pair(root, path, target))
     for path in _markdown_files(root, "plans"):
-        status_violations, status = _validate_status(root, path, PLAN_STATUSES)
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        status_violations, status = _validate_status(root, path, PLAN_STATUSES, lines)
         violations.extend(status_violations)
         violations.extend(
             _validate_archive_required(root, path, status, COMPLETED_PLAN_STATUSES)
         )
-        link_violations, target = _validate_link(root, path, "Spec", repository_files)
+        link_violations, target = _validate_link(
+            root, path, "Spec", repository_files, lines
+        )
         violations.extend(link_violations)
         violations.extend(_validate_archive_pair(root, path, target))
     violations.extend(_validate_handoffs(root))
     violations.extend(_validate_harnesses(root, repository_files))
+    violations.extend(_validate_kit_drift(root))
     registry, registry_violations = load_contract_registry(root)
     violations.extend(registry_violations)
     if registry is not None:

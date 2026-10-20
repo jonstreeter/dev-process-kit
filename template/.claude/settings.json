@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/check_sdd_docs.py\" status --root \"$CLAUDE_PROJECT_DIR\"",
+            "command": "{{PYTHON}} \"$CLAUDE_PROJECT_DIR/scripts/check_sdd_docs.py\" status --root \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 15,
             "statusMessage": "Loading SDD state..."
           }
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/sdd_bypass_guard.py\"",
+            "command": "{{PYTHON}} \"$CLAUDE_PROJECT_DIR/scripts/sdd_bypass_guard.py\"",
             "timeout": 10
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/sdd_contract_hook.py\"",
+            "command": "{{PYTHON}} \"$CLAUDE_PROJECT_DIR/scripts/sdd_contract_hook.py\"",
             "timeout": 15,
             "statusMessage": "Checking contract preflight..."
           }
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/sdd_tripwire.py\"",
+            "command": "{{PYTHON}} \"$CLAUDE_PROJECT_DIR/scripts/sdd_tripwire.py\"",
             "timeout": 10,
             "statusMessage": "Checking SDD escalation tripwire..."
           }

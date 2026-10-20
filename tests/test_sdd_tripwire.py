@@ -81,3 +81,37 @@ def test_payload_without_file_path_is_silent(monkeypatch) -> None:
     monkeypatch.setattr(sys, "stdout", out)
     assert tripwire.main() == 0
     assert out.getvalue() == ""
+
+
+def _run_with_root(monkeypatch, file_path: str, cwd: str) -> str:
+    monkeypatch.setattr(tripwire, "GUARDED", GUARDED)
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    payload = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Edit",
+        "tool_input": {"file_path": file_path},
+        "cwd": cwd,
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    assert tripwire.main() == 0
+    return out.getvalue()
+
+
+def test_absolute_path_inside_repo_fires(monkeypatch) -> None:
+    # Claude Code passes absolute paths; the guarded prefix is repo-relative.
+    output = _run_with_root(monkeypatch, "/home/me/app/migrations/0003.py", "/home/me/app")
+    assert "database migration" in output
+
+
+def test_absolute_windows_path_inside_repo_fires(monkeypatch) -> None:
+    output = _run_with_root(monkeypatch, "C:\\work\\app\\src\\auth\\session.py", "C:\\work\\app")
+    assert "session handling" in output
+
+
+def test_paths_outside_the_repo_never_match(monkeypatch) -> None:
+    monkeypatch.setattr(tripwire, "GUARDED", GUARDED)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", "/repo")
+    assert tripwire.guarded_surface("/repo/migrations/x.py", "/repo") == "a database migration"
+    assert tripwire.guarded_surface("/elsewhere/migrations/x.py", "/repo") is None
