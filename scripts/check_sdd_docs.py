@@ -929,7 +929,7 @@ def _handoff_notes(root: Path) -> list[str]:
     notes = [
         _relative(path, root)
         for path in sorted((root / "docs" / "dev" / "handoffs").glob("*.md"))
-        if path.name != "_TEMPLATE.md"
+        if path.name not in {"_TEMPLATE.md", "README.md"}
     ]
     notes += [
         _relative(path, root) for path in sorted((root / "docs").glob("handoff-*.md"))

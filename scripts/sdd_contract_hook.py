@@ -4,7 +4,7 @@ This file is an ADAPTER, not policy. It translates one harness's hook payload
 into a call to the harness-neutral engine in ``check_sdd_docs.py`` and back.
 Every rule it enforces is defined there and is reachable from any tool:
 
-    python scripts/check_sdd_docs.py preflight <path>
+    python3 scripts/check_sdd_docs.py preflight <path>
 
 Running that command surfaces the governing authorities and writes the receipt
 this hook checks. A harness with no hook support is not exempt -- the same
@@ -86,7 +86,7 @@ def evaluate(payload: object) -> dict:
         return _decision(
             "deny",
             f"Contract preflight could not run ({error!r}). Run "
-            "`python scripts/check_sdd_docs.py validate` and fix what it reports.",
+            "`python3 scripts/check_sdd_docs.py validate` and fix what it reports.",
         )
 
     if not domains:
@@ -104,7 +104,7 @@ def evaluate(payload: object) -> dict:
         "deny",
         "This path is governed by a contract you have not read yet.\n\n"
         "Run:\n"
-        f"  python scripts/check_sdd_docs.py preflight {' '.join(paths)}\n\n"
+        f"  python3 scripts/check_sdd_docs.py preflight {' '.join(paths)}\n\n"
         "then read these authorities before editing:\n"
         f"{listed}\n\n"
         "The command records the receipt that unblocks this edit. Re-read is "

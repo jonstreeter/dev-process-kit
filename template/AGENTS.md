@@ -22,7 +22,7 @@ Everything else is one hop away and listed at the bottom.
 
 <!-- Fill in from this project's actual stack. -->
 
-- Session state: `python scripts/check_sdd_docs.py status`
+- Session state: `python3 scripts/check_sdd_docs.py status`
 - Dev server: `<command>`
 - Tests: `<command>`
 - Lint / typecheck: `<command>`
@@ -69,7 +69,7 @@ defines the three tiers and which one applies.
 Before diagnosing, planning, or editing a subsystem:
 
 1. Identify the likely code paths.
-2. Run `python scripts/check_sdd_docs.py preflight <path> [<path> …]`.
+2. Run `python3 scripts/check_sdd_docs.py preflight <path> [<path> …]`.
 3. Read every returned `contract` and `refines` authority in repository order.
 4. Reconcile the current code with those contracts before proposing an edit.
 5. If the change alters a mapped contract, update or refine the existing
@@ -103,26 +103,14 @@ wait. Procedure and the stopgap label are in
 
 ## Handhold Block
 
-End every response that touches code, docs, tests, or git with the five-line
-**Handhold** block defined in
-[`docs/dev/workflows/handhold.md`](docs/dev/workflows/handhold.md). Read that
-file before the first such response in a session; do not reconstruct the block
-from memory.
-
-It states where the user is in Track A (feature) or Track B (bug), the single
-next action with its literal command, the step after, whether input is needed
-or what is being monitored, and a worktree verdict. It also defines the
-one-key replies (`d`, `dd`, `p`) the user can send instead of retyping the
-next step: `d` does it, `dd` keeps going until input, spend, or a machine-
-leaving step, and `p` parks the current task. **Input** states who is waiting:
-`needed` means the agent waits for the user to trigger **Do next** or act;
-`not needed` means the agent is monitoring a process whose result arrives on
-its own. Offer `d` only in the former case and only when it can trigger the
-action mechanically.
-That is what tells the user when to spec, plan, verify, commit, push, deploy,
-and archive — and whether starting a second task now is safe. Read the real
-state first (`python scripts/check_sdd_docs.py status`, `git status --short`,
-`git log --oneline -3`, `git stash list`).
+Off by default. Turn it on when the user asks for it ("handhold on"), or when
+the harness shows no next step of its own. Then end each response that touches
+code, docs, tests, or git with the five-line block defined in
+[`docs/dev/workflows/handhold.md`](docs/dev/workflows/handhold.md), and read that
+file first rather than reconstructing the block from memory. It says where the
+work is, the single next action, and whether it is safe to start something
+else, and it defines the one-key replies (`d`, `dd`, `p`). "Handhold off" turns
+it off again.
 
 ## Building an Approved Plan
 
@@ -146,7 +134,7 @@ run the phases in one session and call it the same workflow.
 
 ## Resuming Work
 
-Run `python scripts/check_sdd_docs.py status`. It prints the active plans and
+Run `python3 scripts/check_sdd_docs.py status`. It prints the active plans and
 their tracker progress, the newest handoff notes, and the uncommitted surface.
 Read the newest handoff before code, then the spec and plan it references.
 

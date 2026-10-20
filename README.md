@@ -44,17 +44,20 @@ It must never change *what* you are told.
 
 ```bash
 mkdir my-app && cd my-app && git init
-git clone --depth 1 https://github.com/jonstreeter/dev-process-kit /tmp/dpk
-python /tmp/dpk/bootstrap.py .
+git clone --depth 1 --branch v1.0.0 https://github.com/jonstreeter/dev-process-kit /tmp/dpk
+python3 /tmp/dpk/bootstrap.py .            # add --with-ui if the project has a UI
 rm -rf /tmp/dpk
 ```
 
-On Windows, `pwsh /tmp/dpk/bootstrap.ps1 .` wraps the same installer.
+Always clone a **release tag**, never `main`: the installer copies scripts that
+run on every commit and every agent edit, so what you install should be a
+version you chose, not whatever was pushed last. On Windows, use `python`
+instead of `python3`, or `pwsh /tmp/dpk/bootstrap.ps1 .`.
 
 Or hand one prompt to any agent:
 
-> Clone https://github.com/jonstreeter/dev-process-kit into a temp dir, run its
-> bootstrap.py against this repo, fill in the AGENTS.md placeholders for this
+> Clone tag v1.0.0 of https://github.com/jonstreeter/dev-process-kit into a temp
+> dir, run its bootstrap.py against this repo (with --with-ui if it has a UI), fill in the AGENTS.md placeholders for this
 > project, then read AGENTS.md and docs/dev/README.md and follow them from now
 > on.
 
@@ -71,8 +74,8 @@ Add `--dry-run` to see what would change without writing anything.
 | `README.md` | The flow: spec → plan → build → verify → handoff, plus the three tiers that stop the ceremony applying to everything | Read at the start of any planning, review, or verification task |
 | `principles.md` | The necessity test (MSW) and the laziness ladder (Ponytail) — *how* to work, as opposed to what to work on | Read when planning, building, reviewing, or deciding whether to build at all. Deliberately **not** in `AGENTS.md`: that file is loaded every turn, and a per-turn budget spent on philosophy is a budget not spent on repo facts |
 | `harnesses/` | The layering contract above, one adapter note per tool, and how to add a new one | Read when wiring a tool or when tempted to put a rule in a tool's config |
-| `design-system/fundamentals/` | Universal UI/UX principles (vendored TypeUI) and curated design reference library | Read when building, restyling, or reviewing any UI/UX surface |
-| `reviewers/` | Adversarial review lenses (architecture, code, planning, simplification, GUI/UX, accessibility) | Adopted inline by any harness; spawned as subagents only if you explicitly ask |
+| `design-system/` (only with `--with-ui`) | Universal UI/UX principles (vendored TypeUI), the motion catalog, and a curated design reference library | Read when building, restyling, or reviewing any UI/UX surface |
+| `reviewers/` | Adversarial review lenses (architecture, code, planning, simplification; GUI/UX and accessibility with `--with-ui`) | Adopted inline by any harness; spawned as subagents only if you explicitly ask |
 | `workflows/` | `plan-feature`, `review-prd`, `verify` — task recipes any tool can follow | Read directly, or wired as a slash command that *points* at the file |
 | `specs/`, `plans/`, `adr/`, `handoffs/` | The durable artifacts, each with a `_TEMPLATE.md` that validates the moment it is copied | Copied by hand or by an agent; checked by `validate` |
 | `contracts.json` | Optional registry mapping durable code paths → the specs and ADRs that govern them | Queried by `preflight`; enforced by hooks, pre-commit, and CI |
@@ -91,7 +94,7 @@ is what makes the kit portable.
 | `check_sdd_docs.py progress` | Reminds you when code lands without touching an in-progress plan tracker | pre-commit (advisory; `--strict` makes it blocking) |
 | `sdd_contract_hook.py` | Claude adapter: turns a hook payload into a `preflight` call | Claude Code `PreToolUse` on edit tools |
 | `sdd_tripwire.py` | Reminds the agent to apply the escalation test when an edit lands on a surface that is expensive to unwind | Claude Code `PostToolUse`; `GUARDED` is yours to fill in |
-| `sdd_bypass_guard.py` | Refuses commands that disable the commit gates. Pure Python — the previous shell version needed `jq` and failed open without it, on exactly the machines where it mattered | Claude Code `PreToolUse` on Bash, or `python scripts/sdd_bypass_guard.py "<command>"` from any wrapper |
+| `sdd_bypass_guard.py` | Refuses commands that disable the commit gates. Pure Python — the previous shell version needed `jq` and failed open without it, on exactly the machines where it mattered | Claude Code `PreToolUse` on Bash, or `python3 scripts/sdd_bypass_guard.py "<command>"` from any wrapper |
 
 ### Layer 3 — the adapters
 
@@ -107,15 +110,33 @@ is what makes the kit portable.
 | Gate | Applies to | Skippable? |
 | --- | --- | --- |
 | Harness hooks | One tool | Yes — trivially. They only move a check *earlier* |
-| `.pre-commit-config.yaml` | Every commit from this machine | Yes, with `--no-verify` — which `sdd_bypass_guard.py` refuses |
-| `.github/workflows/sdd.yml` | Every push and PR | **No.** This is the one the kit actually relies on |
+| `.pre-commit-config.yaml` | Every commit from this machine | Yes, with `--no-verify` — which `sdd_bypass_guard.py` makes harder, not impossible |
+| `.github/workflows/sdd.yml` | Every push and PR | **Only if the default branch is protected** and requires the `sdd` job to pass. Without branch protection, CI reports failures but blocks nothing |
+
+The bypass guard is a denylist of commands, and a denylist can always be
+worded around. Treat it as a reminder for agents. Branch protection plus CI is
+the control.
+
+The `Contract impact:` line is an acknowledgement, not proof: it checks that a
+change to mapped code *names* the authorities it affects, not that anyone read
+them. That is enough for a solo developer to keep honest records; a team that
+needs proof of review should require a reviewer approval as well.
 
 Pre-commit runs secret scanning first (gitleaks), then the standard footgun
-checks, then the SDD gates. CI re-runs validation, the tests, secret scanning,
-and the contract-impact gate — on direct pushes as well as PRs, so working
+checks, then the SDD gates. CI re-runs validation, secret scanning,
+and the contract-impact acknowledgement check — on direct pushes as well as PRs, so working
 solo on the default branch is not a way around it.
 
 ---
+
+## Bootstrap options
+
+| Option | Effect |
+| --- | --- |
+| `--with-ui` / `--without-ui` | Install (or leave out) the UI/UX docs, the GUI and accessibility lenses, and the *Interface Work* section of `AGENTS.md`. Off by default; remembered for updates. Repos installed before this option existed keep their UI material |
+| `--python NAME` | Interpreter the Claude hooks call. Defaults to `python3` (`python` on Windows), because a hook naming a missing interpreter fails silently and turns the gate off. Remembered for updates |
+| `--force` | Update: replace pure kit files; write `<file>.kit-new` beside files you customized |
+| `--dry-run` | Show what would change; write nothing |
 
 ## After bootstrap (required)
 
@@ -130,32 +151,33 @@ solo on the default branch is not a way around it.
 4. Register your first real contract: copy `contracts.example.json` →
    `contracts.json`. The registry is optional until you have durable specs.
 5. `pre-commit install`
-6. Verify:
+6. **Protect the default branch** and require the `sdd` workflow to pass
+   before merge. This is the step that makes the gates real.
+7. Verify:
    ```bash
-   python scripts/check_sdd_docs.py validate
-   python -m pytest tests -q
-   python scripts/check_sdd_docs.py status
+   python3 scripts/check_sdd_docs.py validate
+   python3 scripts/check_sdd_docs.py status
    ```
 
 ## Updating a repo that already runs the kit
 
 Hand this to whatever agent is driving the repo:
 
-> Update this repo's dev-process-kit to the latest version. Clone
+> Update this repo's dev-process-kit to release <tag>. Clone that tag of
 > https://github.com/jonstreeter/dev-process-kit to a temp dir, run
 > `python <tmp>/bootstrap.py . --dry-run` from the repo root and show me the
 > plan, then run it again with `--force` instead of `--dry-run`. Merge anything
 > it leaves as a `.kit-new` file into my version, delete the `.kit-new` files,
-> then run `python scripts/check_sdd_docs.py validate` and
-> `python -m pytest tests -q`. Read the kit's CHANGELOG and tell me what
-> changed and whether anything needs action from me.
+> then run `python3 scripts/check_sdd_docs.py validate`. Read the kit's
+> CHANGELOG between my stamped version and <tag>, and tell me what changed and
+> whether anything needs action from me.
 
 Or by hand:
 
 ```bash
-git clone --depth 1 https://github.com/jonstreeter/dev-process-kit /tmp/dpk
-python /tmp/dpk/bootstrap.py . --dry-run   # see what would change
-python /tmp/dpk/bootstrap.py . --force     # apply
+git clone --depth 1 --branch <tag> https://github.com/jonstreeter/dev-process-kit /tmp/dpk
+python3 /tmp/dpk/bootstrap.py . --dry-run   # see what would change
+python3 /tmp/dpk/bootstrap.py . --force     # apply
 ```
 
 ### What `--force` does and does not touch
@@ -163,25 +185,37 @@ python /tmp/dpk/bootstrap.py . --force     # apply
 | | Behavior |
 | --- | --- |
 | Your specs, plans, ADRs, handoffs, and code | Never touched |
-| Pure kit files (process docs, `scripts/`, templates, pointers, tests) | Replaced |
+| Pure kit files (process docs, `scripts/`, templates, pointers) | Replaced |
 | Files you customized during setup — `AGENTS.md`, `sdd_tripwire.py`, `.pre-commit-config.yaml`, `sdd.yml`, `verify.md` | **Kept.** The new version is written beside it as `<path>.kit-new` and reported for you to merge |
 | `.claude/settings.json` | Hooks replaced, your permissions and env preserved |
 
 Nothing is written when a file already matches the incoming version, so a
 no-op update is quiet and re-running is safe.
 
-Each install stamps `.dev-process-kit.json` with the kit revision, and an
-update prints `STAMP <old> -> <new>` so you can see what a repo moved between.
+Each install stamps `.dev-process-kit.json` with the kit version and revision,
+your `--with-ui` and `--python` choices, and a hash of every pure kit file. An
+update prints `STAMP <old> -> <new>`. `check_sdd_docs.py validate` reports
+`kit-file-drift` when a pure kit file was edited in place, because the next
+update would silently overwrite that edit: change it upstream instead.
 
 ## Requirements
 
 Python 3.9+ and git. Nothing else — no `jq`, no shell assumptions, no
-tool-specific runtime.
+tool-specific runtime. 3.9 is past upstream end-of-life, but it is what macOS
+ships as `/usr/bin/python3`, so the kit keeps supporting it and CI tests it.
 
 ## Maintenance model
 
-Evolve the process here. Projects hold their own copy; re-bootstrap to pull
-improvements. New projects always get latest at bootstrap time.
+Evolve the process here and cut a release tag (`VERSION` + `CHANGELOG.md`).
+Projects hold their own copy, pinned to a tag, and re-bootstrap from a newer
+tag to update.
+
+**Why copy the scripts instead of referencing them** (as pre-commit remote
+hooks or a pip package would): the whole point of layer 2 is that *any* tool,
+or a human, can run `python3 scripts/check_sdd_docs.py ...` from the repo with
+nothing installed. Claude's hooks, Cursor rules and plain agents all need the
+file on disk. Copying has one real cost, drift, and the version pin plus the
+`kit-file-drift` check address it directly.
 
 ## License
 

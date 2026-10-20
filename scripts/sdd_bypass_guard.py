@@ -2,7 +2,7 @@
 
 Harness-neutral in two ways:
 
-* As a CLI -- ``python scripts/sdd_bypass_guard.py "<command>"`` returns
+* As a CLI -- ``python3 scripts/sdd_bypass_guard.py "<command>"`` returns
   non-zero with an explanation. Any harness, wrapper, or human can call this;
   it needs nothing but Python.
 * As a Claude Code PreToolUse Bash hook -- reads the payload on stdin and emits

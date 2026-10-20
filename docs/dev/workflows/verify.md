@@ -4,7 +4,7 @@
 
 ## Instructions
 
-Run `python scripts/check_sdd_docs.py status` first to confirm which plan
+Run `python3 scripts/check_sdd_docs.py status` first to confirm which plan
 this work belongs to, then run all verification checks in order. Stop and report on the first BLOCKER. Summarize all warnings at the end. Adapt the exact commands to this project's stack from AGENTS.md "Canonical Commands"; the shape below is the contract.
 
 ### Static checks
@@ -28,11 +28,11 @@ this work belongs to, then run all verification checks in order. Stop and report
 ### Process checks
 
 ```bash
-python scripts/check_sdd_docs.py validate
+python3 scripts/check_sdd_docs.py validate
 ```
 - SDD artifact and contract-registry structure. Any violation is a BLOCKER.
 - If the change touched a mapped contract path, confirm the plan tracker and
-  verification log were updated. `python scripts/check_sdd_docs.py progress`
+  verification log were updated. `python3 scripts/check_sdd_docs.py progress`
   reports this for staged changes.
 
 ### Report format

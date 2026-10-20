@@ -18,6 +18,13 @@ The workflows in `docs/dev/workflows/` reference it at those points.
 
 ## MSW — the kernel
 
+In plain words: agree first on the outcome and the smallest evidence that
+would prove it. Then do only the work whose absence would leave that outcome
+unmet or unproven, and prove each piece. Stop when nothing left passes that
+test, and report the result, the proof, and anything you deliberately did not
+do. A reviewer's finding, a test idea, or your own urge to polish is not work
+until it passes the same test. The compact form below says the same thing.
+
 ## program — complete
 
 ```
@@ -38,7 +45,9 @@ halt ; report
 
 ## fuses — outside the program, for when its evaluator fails
 
-- `rounds = 3` → halt anyway ; report open items, do not chase them
+- `a round closes no claim` → halt anyway ; report open items, do not chase them
+- a cap on the number of rounds applies only when the requester or project
+  policy sets one (see *No unauthoritative limits* below); the kit sets none
 - `claim born in round n+1, visible in round n` → rejected
 
 ## No unauthoritative limits

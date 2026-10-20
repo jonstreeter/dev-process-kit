@@ -29,7 +29,7 @@ When an edit targets a path mapped in `docs/dev/contracts.json`, the hook denies
 it until a current *preflight receipt* exists for every governing authority:
 
 ```
-python scripts/check_sdd_docs.py preflight <paths>
+python3 scripts/check_sdd_docs.py preflight <paths>
 ```
 
 That command prints the authorities and writes `.sdd/preflight-receipt.json`.

@@ -699,3 +699,10 @@ def test_readme_and_template_are_not_treated_as_handoffs(tmp_path: Path):
         "# Handoff\n\n**Plan:** `docs/dev/plans/YYYY-MM-DD-<slug>.md`\n",
     )
     assert check_sdd_docs.validate_repository(tmp_path) == []
+
+
+def test_status_does_not_list_the_handoffs_readme(tmp_path: Path) -> None:
+    _write(tmp_path / "docs/dev/handoffs/README.md", "# Handoffs\n")
+    _write(tmp_path / "docs/dev/handoffs/_TEMPLATE.md", "# Handoff: <topic>\n")
+    _write(tmp_path / "docs/dev/handoffs/2026-10-19-thing.md", "# Handoff: thing\n")
+    assert check_sdd_docs._handoff_notes(tmp_path) == ["docs/dev/handoffs/2026-10-19-thing.md"]

@@ -28,7 +28,7 @@ docs/dev/
 ## Start here, every session
 
 ```
-python scripts/check_sdd_docs.py status
+python3 scripts/check_sdd_docs.py status
 ```
 
 Prints active plans with tracker progress, the newest handoff notes, and the
@@ -91,7 +91,7 @@ tripwire conditions decide.
    folders, set spec `Status: Shipped` and plan `Status: Done`, and fix both
    header cross-links in the same change.
 
-`python scripts/check_sdd_docs.py validate` checks the mechanical parts of all
+`python3 scripts/check_sdd_docs.py validate` checks the mechanical parts of all
 of this. CI runs the same validation on every push and pull request.
 
 ## Contract registry
@@ -100,7 +100,7 @@ of this. CI runs the same validation on every push and pull request.
 them. Before working on likely code paths:
 
 ```
-python scripts/check_sdd_docs.py preflight <paths>
+python3 scripts/check_sdd_docs.py preflight <paths>
 ```
 
 Read every returned authority. The registry *discovers* authority; the
@@ -128,7 +128,7 @@ gate apply the same requirement to everyone, including human commits. Reproduce
 the CI gate locally with:
 
 ```
-python scripts/check_sdd_docs.py impact --base <ref> --ack-file <file>
+python3 scripts/check_sdd_docs.py impact --base <ref> --ack-file <file>
 ```
 
 The acknowledgement is a `Contract impact:` line in the PR body, or in a commit

@@ -33,18 +33,19 @@ that can only read files and run commands.
 
 1. **Read the process.** Start planning, review, and verification work from
    `docs/dev/README.md`.
-2. **Load state before acting.** Run `python scripts/check_sdd_docs.py status`
+2. **Load state before acting.** Run `python3 scripts/check_sdd_docs.py status`
    at the start of a session. It prints the active plans and their tracker
    progress, the newest handoff notes, and the uncommitted surface — the things
    a fresh session would otherwise rediscover by reading the repo.
 3. **Preflight mapped code.** Before editing a path governed by
    `docs/dev/contracts.json`, run
-   `python scripts/check_sdd_docs.py preflight <paths>` and read what it
+   `python3 scripts/check_sdd_docs.py preflight <paths>` and read what it
    returns. This also writes the receipt that unblocks harnesses with a
    pre-edit gate.
 4. **Never bypass the commit gates.** No `--no-verify`, no `SKIP=`, no
    disabling hooks. If a gate is wrong, change the gate in its own commit.
-5. **End with the handhold block.** Every response that touches code, docs,
+5. **Offer the handhold block.** When it is on (the user asked, or the harness
+   has no next-step display of its own), every response that touches code, docs,
    tests, or git carries the five-line block from
    [`../workflows/handhold.md`](../workflows/handhold.md): position, one next
    action, the step after, whether input is needed or what is being monitored,

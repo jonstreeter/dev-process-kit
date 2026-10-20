@@ -15,7 +15,7 @@ docs/dev/handoffs/
 ```
 
 Nothing else. Handoffs never live at `docs/handoff-*.md`, in `docs/archive/`, or
-beside plans and specs. `python scripts/check_sdd_docs.py validate` fails on a
+beside plans and specs. `python3 scripts/check_sdd_docs.py validate` fails on a
 misplaced handoff.
 
 - **Filename** — `YYYY-MM-DD-<slug>.md`, date of writing, slug matching the plan
@@ -62,7 +62,7 @@ tracker, put it in the tracker.
 
 ## Finding the right one
 
-- Active work: `python scripts/check_sdd_docs.py status` surfaces the newest
+- Active work: `python3 scripts/check_sdd_docs.py status` surfaces the newest
   batons; the active folder is short by construction.
 - Resuming a specific plan: the plan's header links its handoffs; otherwise list
   `docs/dev/handoffs/` then `archive/YYYY-MM/`.

@@ -6,7 +6,7 @@
 
 > Written when work stops mid-flight. The reader is a fresh session with no
 > chat history — assume it knows nothing you have not written down here.
-> `python scripts/check_sdd_docs.py status` surfaces this file automatically.
+> `python3 scripts/check_sdd_docs.py status` surfaces this file automatically.
 
 ## Status
 

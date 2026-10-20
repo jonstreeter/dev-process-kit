@@ -112,7 +112,7 @@ baseline_dirty:
 - [paths already dirty at conductor startup; informational, never touch]
 verify: [the row's verify command, else the smallest relevant check from
          AGENTS.md "Canonical Commands"]
-preflight: [python scripts/check_sdd_docs.py preflight <files>, or "unmapped"]
+preflight: [python3 scripts/check_sdd_docs.py preflight <files>, or "unmapped"]
 authorities:
 - [contract/refines paths preflight returned - the worker must read these]
 excerpts:
@@ -288,7 +288,7 @@ labeled stopgap / patch anyway - then stop.
 - Write handoff_out to docs/dev/handoffs/YYYY-MM-DD-<slug>.md, and `git mv` the
   packed handoff_archive: baton into docs/dev/handoffs/archive/YYYY-MM/ in the
   same commit - one active baton per plan. Run
-  `python scripts/check_sdd_docs.py validate` after SDD edits.
+  `python3 scripts/check_sdd_docs.py validate` after SDD edits.
 - Do not start the next phase. Do not archive. Do not set the spec Shipped or
   the plan Done.
 

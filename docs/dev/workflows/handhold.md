@@ -33,8 +33,10 @@ Append at the very end of the response, after everything else:
 
 Rules:
 
-- Append it to every response that touches code, docs, tests, or git. Not to
-  pure question-answering.
+- Only while handhold is on (see `AGENTS.md`): the user asked for it, or the
+  harness shows no next step of its own. Then append it to every response that
+  touches code, docs, tests, or git. Not to pure question-answering. It costs
+  tokens on every turn, so it is never on by default.
 - Exactly one **Do next**. Never a menu. If two things are genuinely equal, pick
   one and say why in six words.
 - Give the literal command when one exists, not a description of it.
@@ -99,7 +101,7 @@ decides whether steps 2–3 apply at all. Tier 1 work starts at step 4.
 | 7 | Full verify | The complete `workflows/verify.md` loop | → 8 |
 | 8 | Push | `git push` | → 9 |
 | 9 | Deploy | Only if this project deploys and the change ships — **ask the user first** (see the Deployment Reminder in `AGENTS.md`) | → 10 |
-| 10 | Archive | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python scripts/check_sdd_docs.py validate` green | done |
+| 10 | Archive | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python3 scripts/check_sdd_docs.py validate` green | done |
 
 When skipping 2–3, say out loud that you are skipping and which tier you judged
 it to be. A silent skip is how tier 3 work gets built as a patch.
@@ -201,7 +203,7 @@ block and scope edits to non-overlapping files.
 ## Reading the current state
 
 ```
-python scripts/check_sdd_docs.py status
+python3 scripts/check_sdd_docs.py status
 git status --short
 git log --oneline -3
 git stash list

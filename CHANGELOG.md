@@ -1,6 +1,68 @@
 # Changelog
 
-## Unreleased — harness-neutral hardening
+## 1.0.0 — hardening (fork of the harness-neutral release)
+
+First tagged release. Install and update from a tag, never from `main`.
+
+### Fixed — gates that silently did not run
+
+- **Hooks named an interpreter macOS does not have.** Every Claude hook ran
+  `python ...`; stock macOS has only `python3`, and a failed hook is
+  non-blocking, so the pre-edit contract gate was off there. `bootstrap.py`
+  now writes `python3` (`python` on Windows), `--python` overrides it, and the
+  choice is remembered. Local pre-commit hooks use `language: python`, so
+  pre-commit supplies the interpreter. Kit CI checks the hook interpreter exists.
+- **The tripwire never fired in Claude Code.** It compared repo-relative
+  prefixes against the absolute paths harnesses send. Paths are now made
+  relative to `CLAUDE_PROJECT_DIR` / the payload `cwd` first.
+- **The bypass guard missed abbreviated flags and direct hook tampering.**
+  `git commit --no-veri` (git expands unique prefixes), deleting, moving,
+  chmod-ing or overwriting `.git/hooks/*`, `pre-commit uninstall` and
+  `core.hooksPath` redirection are now refused.
+- **The push-time impact check skipped new branches and broke after a
+  force-push.** Both now fall back to the merge-base with the default branch.
+
+### Fixed — performance
+
+- **Every pre-edit check walked the whole tree** (`.git`, `node_modules`, …)
+  to find untracked docs. Only the doc folders are walked now: 2.6 s → 0.17 s
+  per edit on a repo with 60k dependency files. The no-git fallback prunes
+  generated trees; an empty file set no longer triggers a rescan; specs and
+  plans are read once; the harness check touches disk only for candidates.
+- A root nested inside another repository is treated as not-a-repo instead of
+  "nothing is tracked".
+
+### Changed — supply chain
+
+- GitHub Actions pinned to full commit SHAs in the template and kit CI.
+- Secret scanning in CI runs gitleaks through pre-commit (the version pinned in
+  `.pre-commit-config.yaml`), instead of `gitleaks-action`, which needs a
+  licence key on organization repos.
+- `VERSION` file and release tags; README install/update instructions clone a
+  tag. The stamp records version, choices and a hash of every pure kit file;
+  `validate` reports `kit-file-drift` for in-place edits an update would erase.
+
+### Changed — what gets installed
+
+- UI/UX material (design-system docs, GUI and accessibility lenses, the
+  *Interface Work* section of `AGENTS.md`) is opt-in with `--with-ui`. Existing
+  installs keep it.
+- The kit's own tests are no longer copied into projects or run by the
+  project's CI template.
+- The handhold block is off by default (on when asked, or when the harness has
+  no next-step display); it costs tokens every turn.
+
+### Changed — docs
+
+- `principles.md`: the `rounds = 3` fuse contradicted *No unauthoritative
+  limits*; it is now "halt when a round closes no claim". MSW gains a
+  plain-language statement.
+- Branch protection is documented as the step that makes CI a gate; the
+  contract-impact line is described as an acknowledgement, not proof.
+- Documented commands use `python3`.
+- Kit CI adds ruff + mypy (`pyproject.toml`) and macOS to the test matrix.
+
+## 0.x — harness-neutral hardening (upstream, untagged)
 
 Restructures the kit around an explicit three-layer split (process / capability
 / adapter) and fixes enforcement that was silently not running.
