@@ -68,3 +68,5 @@ End with:
 - Do not remove a control without confirming a plain default or a disclosed path to it.
 - Do not optimize the surface at the cost of the default task path.
 - Do not substitute "make it prettier" for "make it simpler to decide."
+
+> **Project extension:** if `docs/dev/project/reviewers/gui-ux-expert.md` exists, read it after this file. It adds project facts and never overrides this file.

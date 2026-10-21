@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.1.0 — project overlays and upstreamed process content
+
+### Fixed
+
+- **Bootstrap replaced a project's Claude hooks.** `merge_claude_settings` now
+  keeps every hook the project already has and adds a kit entry per event only
+  when its exact command string is absent; re-runs log `SAME`. The README's
+  "merged, never overwritten" claim is now true.
+
+### Changed — action needed if you keep harness adapter files
+
+- **Harness pointer test is marker-based.** The blanket ban on `.md` files under
+  `.claude/agents/` and `.claude/skills/` is gone. A harness agent or skill file
+  now passes only when it carries exactly one
+  `<!-- dev-process-kit:pointer docs/dev/<path>.md -->` marker naming an
+  existing docs/dev file outside `docs/dev/project/`; anything else is still
+  `copied-harness-doc`. Projects with adapter files must add the marker to each
+  one before updating to this release.
+
+### Added — project overlays
+
+- **Overlay convention.** A project adds its own facts and policy to a kit file
+  in `docs/dev/project/<path>.md`; the overlay adds and never overrides. Every
+  workflow and reviewer file now ends with the same extension-pointer line
+  telling the reader to read the overlay after the kit file.
+- **`orphan-overlay` check.** `check_sdd_docs.py validate` flags a
+  `docs/dev/project/<path>.md` with no kit file at `docs/dev/<path>.md`.
+
+### Changed — upstreamed process content
+
+- **Handhold:** the Input line becomes the **Decision** line; action keywords
+  (`commit`, `push`, `PR`, `deploy`, `park`) with their binding rules; parking
+  finished work on `park/` branches, the **Parked** line and cross-session
+  parked work; the un-parking recipe (one integration branch, one PR, one CI
+  run). Project CI policy is a one-line slot that points to the overlay.
+- **Lenses:** architect gains responsibilities and failure/recovery checks;
+  planner gains smallest-coherent-change, interface contracts, test-plan and
+  open-question checks; simplification-expert gains purpose, stance, a full
+  checklist, severity guidance, a per-finding output format and anti-goals;
+  code-reviewer gains edge-case, async, visible-failure, unbounded-queue,
+  injection and Python/TypeScript checks.
+
 ## 1.0.0 — hardening (fork of the harness-neutral release)
 
 First tagged release. Install and update from a tag, never from `main`.

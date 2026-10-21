@@ -364,3 +364,5 @@ archiving is the owner's call.
 3. Halt and report: phases run, commits, leftovers.
 4. Hand control back to [`handhold.md`](handhold.md) at Track A step 7 (full
    verify). Push, deploy, and archive are its steps, not this workflow's.
+
+> **Project extension:** if `docs/dev/project/workflows/super-looper.md` exists, read it after this file. It adds project facts and never overrides this file.

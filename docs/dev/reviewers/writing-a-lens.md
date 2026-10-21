@@ -69,3 +69,5 @@ Patterns worth adapting, from projects where they caught real problems:
 Harness note: a tool with subagent support may spawn lenses in parallel, but the
 lens text stays here and is referenced, never copied. A duplicated lens is a
 forked lens, and the copy is the one that goes stale.
+
+> **Project extension:** if `docs/dev/project/reviewers/writing-a-lens.md` exists, read it after this file. It adds project facts and never overrides this file.

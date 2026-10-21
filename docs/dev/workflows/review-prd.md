@@ -26,3 +26,5 @@ After every lens has reported, produce a consolidated summary:
 When this is the final spec-and-plan gate, resolve every finding required by the requested outcome in the artifacts and record the review result in both. Repeat review only where a resolution materially changed the reviewed design. The gate passes when no necessary finding remains open; neither artifact may be presented as complete before then.
 
 Be adversarial. Do not validate — find the gaps.
+
+> **Project extension:** if `docs/dev/project/workflows/review-prd.md` exists, read it after this file. It adds project facts and never overrides this file.
