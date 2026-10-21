@@ -198,3 +198,5 @@ one-line pointers to it.
 
 The full layering contract, what an adapter may and may not contain, and how to
 add a new harness are in [`harnesses/README.md`](harnesses/README.md).
+
+> **Project extension:** if `docs/dev/project/README.md` exists, read it after this file. It adds project facts and never overrides this file.

@@ -41,6 +41,15 @@
   checklist, severity guidance, a per-finding output format and anti-goals;
   code-reviewer gains edge-case, async, visible-failure, unbounded-queue,
   injection and Python/TypeScript checks.
+- **Super Looper: out-of-band conductor verification.** The accept-gate's
+  "do not re-run the worker's tests" rule is replaced. A worker's own log is a
+  claim, not proof: the conductor now runs the packed `verify:` command itself
+  against the claimed commit and requires exit code 0. On a failure it makes
+  one automated remediation attempt — a fresh worker with `remediation: yes`
+  and the failing output's tail, fixing only that failure without widening
+  `files:` — and hard-blocks if verification still fails.
+- **`docs/dev/README.md`** now ends with the extension-pointer line too
+  (overlay: `docs/dev/project/README.md`).
 
 ## 1.0.0 — hardening (fork of the harness-neutral release)
 
