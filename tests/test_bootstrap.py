@@ -47,8 +47,11 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         encoding="utf-8"
     )
     assert "## Shortcuts" in handhold
-    assert 'append "— reply `d`" only when Input is needed' in handhold
-    assert "not needed — awaiting/monitoring a process" in handhold
+    assert (
+        "- **Decision:** <needed — exact owner choice | none — <background work>"
+        " continues | none — workflow complete>"
+    ) in handhold
+    assert "`nothing` is valid only with" in handhold
     assert "super-looper.md" in handhold
 
     looper = (tmp_path / "docs/dev/workflows/super-looper.md").read_text(
