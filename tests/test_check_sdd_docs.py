@@ -177,6 +177,41 @@ def test_copied_harness_references_are_rejected_but_pointer_is_allowed(tmp_path:
     assert [item.code for item in violations] == ["copied-harness-doc"]
 
 
+def _pointer(target: str) -> str:
+    return f"---\nname: verify\n---\n<!-- dev-process-kit:pointer {target} -->\nRead {target}.\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        (_pointer("docs/dev/workflows/verify.md"), True),
+        ("Read docs/dev/workflows/verify.md and follow it.\n", False),
+        (_pointer("docs/dev/workflows/missing.md"), False),
+        (_pointer("docs/dev/project/workflows/verify.md"), False),
+        (_pointer("docs/dev/workflows/verify.md") * 2, False),
+    ],
+    ids=["marked", "unmarked", "missing-target", "overlay-target", "two-markers"],
+)
+def test_harness_pointer_marker(tmp_path: Path, text: str, ok: bool):
+    _write(tmp_path / "docs/dev/workflows/verify.md", "# Verify\n")
+    _write(tmp_path / "docs/dev/project/workflows/verify.md", "# Ours\n")
+    _write(tmp_path / ".claude/skills/verify/SKILL.md", text)
+    codes = [item.code for item in check_sdd_docs.validate_repository(tmp_path)]
+    assert codes == ([] if ok else ["copied-harness-doc"])
+
+
+def test_overlay_must_extend_a_kit_file(tmp_path: Path):
+    assert check_sdd_docs.validate_repository(tmp_path) == []
+    _write(tmp_path / "docs/dev/workflows/handhold.md", "# Handhold\n")
+    _write(tmp_path / "docs/dev/project/workflows/handhold.md", "# Ours\n")
+    assert check_sdd_docs.validate_repository(tmp_path) == []
+    _write(tmp_path / "docs/dev/project/workflows/orphan.md", "# Orphan\n")
+    violations = check_sdd_docs.validate_repository(tmp_path)
+    assert [(v.path, v.code) for v in violations] == [
+        ("docs/dev/project/workflows/orphan.md", "orphan-overlay")
+    ]
+
+
 def test_cli_accepts_untracked_active_pair(tmp_path: Path):
     _valid_pair(tmp_path)
     result = subprocess.run(

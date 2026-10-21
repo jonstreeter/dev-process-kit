@@ -117,6 +117,59 @@ def test_claude_settings_merge_preserves_local_config(tmp_path: Path) -> None:
     assert "SessionStart" in merged["hooks"]
 
 
+def _commands(settings: Path, event: str) -> list[str]:
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    return [
+        hook["command"]
+        for group in data["hooks"].get(event, [])
+        for hook in group["hooks"]
+    ]
+
+
+def test_hook_merge_is_additive_and_idempotent(tmp_path: Path) -> None:
+    """Project hooks survive; kit hooks are added once and never duplicated."""
+    settings = tmp_path / ".claude/settings.json"
+    bootstrap.main([str(tmp_path)])
+    kit_bypass = next(
+        c for c in _commands(settings, "PreToolUse") if "sdd_bypass_guard" in c
+    )
+    settings.write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    "PreToolUse": [
+                        {
+                            "matcher": "Bash",
+                            "hooks": [
+                                {"type": "command", "command": "mine-bash"},
+                                {"type": "command", "command": kit_bypass},
+                            ],
+                        }
+                    ],
+                    "Stop": [{"hooks": [{"type": "command", "command": "mine-stop"}]}],
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    bootstrap.main([str(tmp_path)])
+    first = settings.read_text(encoding="utf-8")
+    pre = _commands(settings, "PreToolUse")
+    assert "mine-bash" in pre
+    assert pre.count(kit_bypass) == 1
+    assert any("sdd_contract_hook" in c for c in pre)
+    assert _commands(settings, "Stop") == ["mine-stop"]
+    assert len(_commands(settings, "SessionStart")) == 1
+    bash_groups = [
+        g
+        for g in json.loads(first)["hooks"]["PreToolUse"]
+        if g.get("matcher") == "Bash"
+    ]
+    assert len(bash_groups) == 1
+    bootstrap.main([str(tmp_path)])
+    assert settings.read_text(encoding="utf-8") == first
+
+
 def test_unparseable_settings_are_left_alone(tmp_path: Path) -> None:
     settings = tmp_path / ".claude/settings.json"
     settings.parent.mkdir(parents=True)

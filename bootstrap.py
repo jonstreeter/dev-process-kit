@@ -232,14 +232,40 @@ class Installer:
         except json.JSONDecodeError:
             self.log("SKIP", ".claude/settings.json (unparseable; merge by hand)")
             return
-        if existing.get("hooks") == incoming["hooks"] and "$comment" in existing:
+        # Additive: every project hook survives. A kit entry is added only when
+        # its exact command string is absent from that event (spec R1, R8).
+        changed = "$comment" not in existing
+        existing.setdefault("$comment", incoming["$comment"])
+        hooks = existing.setdefault("hooks", {})
+        for event, kit_groups in incoming["hooks"].items():
+            groups = hooks.setdefault(event, [])
+            present = {
+                hook.get("command")
+                for group in groups
+                for hook in group.get("hooks", [])
+            }
+            for kit_group in kit_groups:
+                matcher = kit_group.get("matcher")
+                for entry in kit_group["hooks"]:
+                    if entry["command"] in present:
+                        continue
+                    home = next(
+                        (g for g in groups if g.get("matcher") == matcher), None
+                    )
+                    if home is None:
+                        home = {"hooks": []}
+                        if matcher is not None:
+                            home = {"matcher": matcher, **home}
+                        groups.append(home)
+                    home.setdefault("hooks", []).append(entry)
+                    present.add(entry["command"])
+                    changed = True
+        if not changed:
             self.log("SAME", ".claude/settings.json")
             return
-        existing.setdefault("$comment", incoming["$comment"])
-        existing["hooks"] = incoming["hooks"]
         if not self.dry_run:
             target.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
-        self.log("MERGE", ".claude/settings.json (hooks replaced, rest preserved)")
+        self.log("MERGE", ".claude/settings.json (kit hooks added, project hooks kept)")
 
     def update_gitignore(self) -> None:
         target = self.dest / ".gitignore"

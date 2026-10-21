@@ -373,16 +373,47 @@ def _validate_harnesses(root: Path, repository_files: set[str]) -> list[Violatio
             for part in forbidden_parts
         ):
             continue
-        if (root / relative).is_file():
-            violations.append(
-                Violation(
-                    relative,
-                    1,
-                    "copied-harness-doc",
-                    "harness must point to docs/dev instead of copying canonical content",
-                )
+        path = root / relative
+        if not path.is_file():
+            continue
+        targets = POINTER_MARKER.findall(path.read_text(encoding="utf-8-sig"))
+        if len(targets) == 1:
+            target = targets[0]
+            if not target.startswith("docs/dev/project/") and target in repository_files:
+                continue
+        violations.append(
+            Violation(
+                relative,
+                1,
+                "copied-harness-doc",
+                "harness file must be a pointer carrying exactly one marker line "
+                "`<!-- dev-process-kit:pointer docs/dev/<path>.md -->` naming an "
+                "existing docs/dev file outside docs/dev/project/",
             )
+        )
     return violations
+
+
+POINTER_MARKER = re.compile(
+    r"^<!-- dev-process-kit:pointer (docs/dev/\S+\.md) -->[ \t]*$", re.MULTILINE
+)
+OVERLAY_DIR = "docs/dev/project/"
+
+
+def _validate_overlays(repository_files: set[str]) -> list[Violation]:
+    """Every docs/dev/project/<path> must extend a kit file at docs/dev/<path>."""
+    return [
+        Violation(
+            relative,
+            1,
+            "orphan-overlay",
+            f"overlay has no kit file to extend at docs/dev/{relative[len(OVERLAY_DIR):]}",
+        )
+        for relative in sorted(repository_files)
+        if relative.startswith(OVERLAY_DIR)
+        and relative.endswith(".md")
+        and f"docs/dev/{relative[len(OVERLAY_DIR):]}" not in repository_files
+    ]
 
 
 KIT_STAMP = ".dev-process-kit.json"
@@ -1068,6 +1099,7 @@ def validate_repository(root: Path) -> list[Violation]:
         violations.extend(_validate_archive_pair(root, path, target))
     violations.extend(_validate_handoffs(root))
     violations.extend(_validate_harnesses(root, repository_files))
+    violations.extend(_validate_overlays(repository_files))
     violations.extend(_validate_kit_drift(root))
     registry, registry_violations = load_contract_registry(root)
     violations.extend(registry_violations)
