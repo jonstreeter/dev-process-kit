@@ -74,3 +74,5 @@ End with:
 - Do not remove visible labels to reduce clutter at the cost of WCAG 3.3.2 / 1.3.1 labels.
 - Do not claim WCAG conformance for states that only exist in-memory (e.g. toasts with `role="status"`).
 - Do not treat aesthetics and accessibility as opposed; call out the common win.
+
+> **Project extension:** if `docs/dev/project/reviewers/accessibility-cognition-auditor.md` exists, read it after this file. It adds project facts and never overrides this file.

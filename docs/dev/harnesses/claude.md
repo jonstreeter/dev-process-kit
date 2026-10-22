@@ -53,19 +53,23 @@ Design notes worth keeping in mind:
 ## Skills and subagents
 
 Do **not** copy workflow or reviewer text into `.claude/skills/` or
-`.claude/agents/`. If you want slash-command ergonomics, a skill file should
-contain a pointer and nothing else:
+`.claude/agents/`. If you want slash-command ergonomics, a skill file
+(`.claude/skills/<name>/SKILL.md`) should contain a pointer and nothing else,
+including the [pointer marker](README.md#the-pointer-marker) the validator
+checks:
 
 ```markdown
 ---
 name: verify
 description: Run this project's verification loop.
 ---
+<!-- dev-process-kit:pointer docs/dev/workflows/verify.md -->
 Read `docs/dev/workflows/verify.md` and follow it.
 ```
 
-The same applies to subagents: the lens content lives in `docs/dev/reviewers/`,
-and an agent definition may point at it. A duplicated lens is a forked lens.
+The same applies to subagents (`.claude/agents/*.md`): the lens content lives
+in `docs/dev/reviewers/`, and an agent definition may point at it with the same
+marker. A duplicated lens is a forked lens.
 This is why the kit ships no skills or agents itself — generating them would
 mean generating copies, and the copies are what rot.
 

@@ -55,3 +55,5 @@ STATUS: READY TO COMMIT / BLOCKED
 ```
 
 Do not commit or push if STATUS is BLOCKED. Fix blockers first.
+
+> **Project extension:** if `docs/dev/project/workflows/verify.md` exists, read it after this file. It adds project facts and never overrides this file.

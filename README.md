@@ -102,7 +102,7 @@ is what makes the kit portable.
 | --- | --- |
 | `AGENTS.md` | The instruction layer most tools read: repo map, commands, boundaries, escalation tripwire, and pointers. Fill the `{{PLACEHOLDER}}`s |
 | `CLAUDE.md` | One line: `@AGENTS.md` |
-| `.claude/settings.json` | Hook wiring only. Merged, never overwritten, on re-bootstrap |
+| `.claude/settings.json` | Hook wiring only. Merged, never overwritten, on re-bootstrap: every project hook is kept, and a kit hook is added only when its exact command is not already wired for that event |
 | `.kilocode/rules/sdd.md`, `.roo/rules/sdd.md`, `.cursor/rules/sdd.mdc` | Identical pointer text. No rules of their own |
 
 ### The gates

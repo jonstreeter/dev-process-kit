@@ -1,8 +1,8 @@
 # libraries.dev — React UI effect packages
 
-**Site:** https://libraries.dev/  
-**Source:** https://github.com/Jakubantalik/Libraries  
-**License:** MIT on all five packages. Pro unlocks Studio customization and a parameter-vocabulary skill; runtime still uses the free packages.  
+**Site:** https://libraries.dev/
+**Source:** https://github.com/Jakubantalik/Libraries
+**License:** MIT on all five packages. Pro unlocks Studio customization and a parameter-vocabulary skill; runtime still uses the free packages.
 **Requires:** React 18+. Combined weight ~83 KB gzipped. `img-fx` also needs `three`.
 
 Beam and Orb also ship SwiftUI / React Native builds. The others are React-only.

@@ -131,7 +131,7 @@ def main(argv: list[str]) -> int:
 
     try:
         payload = json.load(sys.stdin)
-    except Exception:  # noqa: BLE001 - a hook bug must not break the session
+    except Exception:  # A hook bug must not break the session.
         return 0
     if not isinstance(payload, dict):
         return 0

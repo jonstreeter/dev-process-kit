@@ -191,20 +191,32 @@ while required work remains:
     coverage-gate the packed files; HARD_BLOCK if a layer has no proof row
     pack <- copy Next worker prompt if fresh, else rebuild
     mark packed tasks in progress; plan Status = In progress
-    spawn one fresh worker with pack + phase-worker rules
-    accept-gate the PHASE RESULT
-    gate fail | HARD_BLOCK | INCOMPLETE -> report and halt
+    remediations <- 0
+    while true:
+        spawn one fresh worker with pack + phase-worker rules
+        artifact-gate the PHASE RESULT
+        artifact-gate fail | HARD_BLOCK | INCOMPLETE -> report and halt
+        out_of_band_verify <- conductor itself runs the packed verify: command
+        if out_of_band_verify passes: break
+        if remediations == 0:
+            remediations <- 1
+            pack <- pack + "remediation: yes" + the failing output's tail,
+                    with the instruction to fix the failure without widening files:
+            continue
+        HARD_BLOCK (verification failed after remediation) -> report and halt
     gate pass on DONE | SOFT_HOLD -> one status line; last_handoff <- result.handoff
 closeout
 ```
 
-Do not retry a failed phase unless the user says to.
+Do not retry a failed phase unless the user says to — except for the single
+automated remediation attempt above, for a deterministic verification failure.
 
 ### Accept-gate
 
-Do **not** re-run the worker's tests — that would pull the whole phase back
-into the conductor's context, which is what the split exists to avoid. Check
-artifacts instead:
+Check the artifacts, then verify the proof independently. A worker's own log
+is a claim, not proof. The conductor re-runs only the packed `verify:` command
+and keeps only its exit code and, on failure, the output tail — never the
+worker transcript:
 
 1. `PHASE RESULT` is present and well-formed.
 2. The claimed commit exists (`git log -1 --oneline <hash>`).
@@ -212,8 +224,10 @@ artifacts instead:
    packed `handoff_archive:` baton is no longer in the active folder.
 4. Tracker rows for `tasks:` match the claim (`✅` / `⛔` / `▶` for
    `INCOMPLETE`).
-5. On `DONE` or `SOFT_HOLD`: the plan's verification log has a PASS line for
-   the packed `verify:` command.
+5. **Out-of-band conductor verification.** On `DONE` or `SOFT_HOLD`: the
+   plan's verification log has a PASS line for the packed `verify:` command,
+   and the conductor itself runs that command against the claimed commit and
+   gets exit code 0. The worker's reported result is advisory.
 6. The commit's changed paths
    (`git diff-tree --no-commit-id --name-only -r <hash>`) are all in `files:`,
    except the plan, `handoff_out`, and `handoff_archive:`, which are required
@@ -280,6 +294,9 @@ labeled stopgap / patch anyway - then stop.
   and apply the same test. Do not amend or repair without user direction.
 - If acceptance requires an unlisted path, do not edit it. Return HARD_BLOCK so
   the conductor can repack ownership explicitly.
+- Remediation: if the pack says remediation: yes, fix only the attached
+  verification failure. Do not widen files:. Commit the fix as
+  fix(scope): resolve verification failure.
 - Stopping mid-phase: WIP-commit, write a handoff whose Next worker prompt is
   THIS phase with resume: yes, return INCOMPLETE or HARD_BLOCK. The next worker
   continues; it does not restart.
@@ -333,7 +350,9 @@ the exact prompt the next conductor would have built.
 - In-phase, the worker runs only the packed `verify:` command. The full
   [`verify.md`](verify.md) loop runs when a row says so, or at handhold Track A
   step 7 once the loop halts.
-- The conductor never re-runs the worker's checks. It runs the accept-gate.
+- The conductor runs the accept-gate, which includes one out-of-band run of
+  the packed `verify:` command per phase (and one more after a remediation).
+  It runs nothing else from the phase.
 
 ## Blocks
 
@@ -364,3 +383,5 @@ archiving is the owner's call.
 3. Halt and report: phases run, commits, leftovers.
 4. Hand control back to [`handhold.md`](handhold.md) at Track A step 7 (full
    verify). Push, deploy, and archive are its steps, not this workflow's.
+
+> **Project extension:** if `docs/dev/project/workflows/super-looper.md` exists, read it after this file. It adds project facts and never overrides this file.

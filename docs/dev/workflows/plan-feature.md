@@ -55,3 +55,5 @@ Fill every section:
 Run [review-prd](review-prd.md) against the completed spec and plan together. Resolve every finding required by the requested outcome in the artifacts, then record the review result in both documents. Do not call, mark, or present either artifact as complete before this gate passes.
 
 Do not begin implementation until this gate passes and the user approves the plan.
+
+> **Project extension:** if `docs/dev/project/workflows/plan-feature.md` exists, read it after this file. It adds project facts and never overrides this file.

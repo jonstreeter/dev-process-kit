@@ -90,6 +90,23 @@ Where a harness offers slash commands, skills, or named agents, those may be
 wired to this workflow — as pointers to the file, carrying no rules of their
 own, exactly like every other adapter.
 
+## The pointer marker
+
+Markdown files in a harness's agent or skill directories (`.claude/agents/`,
+`.claude/skills/`, `.kilo/agents/`, `.kilocode/agents/`, `.roo/agents/`) must be
+pointers, and say so with exactly one marker line on its own:
+
+```markdown
+<!-- dev-process-kit:pointer docs/dev/workflows/verify.md -->
+```
+
+The path is repo-relative, starts with `docs/dev/`, ends in `.md`, must exist,
+and must not be under `docs/dev/project/` — point at the kit file, which links
+to its overlay. `check_sdd_docs.py validate` reports `copied-harness-doc` for a
+file with no marker, more than one, or a bad target. The marker cannot prove a
+file holds no copied rules; it makes the intent explicit and keeps the target
+honest.
+
 ## Adapters in this repo
 
 | Harness | Adapter file | What it does |

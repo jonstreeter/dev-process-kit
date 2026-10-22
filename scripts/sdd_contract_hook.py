@@ -82,7 +82,7 @@ def evaluate(payload: object) -> dict:
             "edit cannot be checked against it. Fix the registry first:\n"
             + "\n".join(v.format() for v in error.violations),
         )
-    except Exception as error:  # noqa: BLE001 - never crash the harness
+    except Exception as error:  # Never crash the harness.
         return _decision(
             "deny",
             f"Contract preflight could not run ({error!r}). Run "
@@ -118,7 +118,7 @@ def main() -> int:
         response = evaluate(payload)
         if response:
             print(json.dumps(response))
-    except Exception:  # noqa: BLE001 - a hook bug must not break the session
+    except Exception:  # A hook bug must not break the session.
         return 0
     return 0
 

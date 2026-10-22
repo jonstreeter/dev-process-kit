@@ -1,5 +1,73 @@
 # Changelog
 
+## 1.1.0 — project overlays and upstreamed process content
+
+### Fixed
+
+- **Bootstrap replaced a project's Claude hooks.** `merge_claude_settings` now
+  keeps every hook the project already has and adds a kit entry per event only
+  when its exact command string is absent; re-runs log `SAME`. The README's
+  "merged, never overwritten" claim is now true.
+- **Line endings faked kit drift.** The install stamp and `kit-file-drift` hash
+  file bytes with CRLF normalised to LF, so a `core.autocrlf` checkout (LF on
+  Linux CI, CRLF on Windows) no longer reads unchanged kit files as edited, and
+  an update logs `SAME` instead of rewriting them. A real edit still drifts.
+  Re-run bootstrap once to re-stamp an install made with raw-byte hashes.
+- **Shipped files failed the kit's own fixers.** Every installed kit file now
+  passes `end-of-file-fixer` and `trailing-whitespace` (a test enforces it), so
+  a consumer needs no per-file formatter exclusions. Whitespace only; the
+  design-system docs lose markdown trailing-space hard breaks.
+- **Redundant `# noqa: BLE001` comments in the hook scripts.** The
+  `scripts/sdd_*.py` per-file ignore already covers the blind catches, so the
+  inline suppressions are gone (the reason stays as a plain comment). A
+  consumer that excludes the kit scripts from its own linter no longer sees
+  unused-`noqa` findings.
+
+### Changed — action needed if you keep harness adapter files
+
+- **Harness pointer test is marker-based.** The blanket ban on `.md` files under
+  `.claude/agents/` and `.claude/skills/` is gone. A harness agent or skill file
+  now passes only when it carries exactly one
+  `<!-- dev-process-kit:pointer docs/dev/<path>.md -->` marker naming an
+  existing docs/dev file outside `docs/dev/project/`; anything else is still
+  `copied-harness-doc`. Projects with adapter files must add the marker to each
+  one before updating to this release.
+- **`.codex/skills/` is a harness directory.** Its `.md` files follow the same
+  pointer-marker rule as `.claude/skills/`; unmarked ones are
+  `copied-harness-doc`.
+
+### Added — project overlays
+
+- **Overlay convention.** A project adds its own facts and policy to a kit file
+  in `docs/dev/project/<path>.md`; the overlay adds and never overrides. Every
+  workflow and reviewer file now ends with the same extension-pointer line
+  telling the reader to read the overlay after the kit file.
+- **`orphan-overlay` check.** `check_sdd_docs.py validate` flags a
+  `docs/dev/project/<path>.md` with no kit file at `docs/dev/<path>.md`.
+
+### Changed — upstreamed process content
+
+- **Handhold:** the Input line becomes the **Decision** line; action keywords
+  (`commit`, `push`, `PR`, `deploy`, `park`) with their binding rules; parking
+  finished work on `park/` branches, the **Parked** line and cross-session
+  parked work; the un-parking recipe (one integration branch, one PR, one CI
+  run). Project CI policy is a one-line slot that points to the overlay.
+- **Lenses:** architect gains responsibilities and failure/recovery checks;
+  planner gains smallest-coherent-change, interface contracts, test-plan and
+  open-question checks; simplification-expert gains purpose, stance, a full
+  checklist, severity guidance, a per-finding output format and anti-goals;
+  code-reviewer gains edge-case, async, visible-failure, unbounded-queue,
+  injection and Python/TypeScript checks.
+- **Super Looper: out-of-band conductor verification.** The accept-gate's
+  "do not re-run the worker's tests" rule is replaced. A worker's own log is a
+  claim, not proof: the conductor now runs the packed `verify:` command itself
+  against the claimed commit and requires exit code 0. On a failure it makes
+  one automated remediation attempt — a fresh worker with `remediation: yes`
+  and the failing output's tail, fixing only that failure without widening
+  `files:` — and hard-blocks if verification still fails.
+- **`docs/dev/README.md`** now ends with the extension-pointer line too
+  (overlay: `docs/dev/project/README.md`).
+
 ## 1.0.0 — hardening (fork of the harness-neutral release)
 
 First tagged release. Install and update from a tag, never from `main`.

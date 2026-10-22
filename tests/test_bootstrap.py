@@ -47,8 +47,11 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         encoding="utf-8"
     )
     assert "## Shortcuts" in handhold
-    assert 'append "— reply `d`" only when Input is needed' in handhold
-    assert "not needed — awaiting/monitoring a process" in handhold
+    assert (
+        "- **Decision:** <needed — exact owner choice | none — <background work>"
+        " continues | none — workflow complete>"
+    ) in handhold
+    assert "`nothing` is valid only with" in handhold
     assert "super-looper.md" in handhold
 
     looper = (tmp_path / "docs/dev/workflows/super-looper.md").read_text(
@@ -115,6 +118,59 @@ def test_claude_settings_merge_preserves_local_config(tmp_path: Path) -> None:
     assert merged["permissions"] == {"allow": ["Bash(npm test)"]}
     assert merged["env"] == {"MY_FLAG": "1"}
     assert "SessionStart" in merged["hooks"]
+
+
+def _commands(settings: Path, event: str) -> list[str]:
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    return [
+        hook["command"]
+        for group in data["hooks"].get(event, [])
+        for hook in group["hooks"]
+    ]
+
+
+def test_hook_merge_is_additive_and_idempotent(tmp_path: Path) -> None:
+    """Project hooks survive; kit hooks are added once and never duplicated."""
+    settings = tmp_path / ".claude/settings.json"
+    bootstrap.main([str(tmp_path)])
+    kit_bypass = next(
+        c for c in _commands(settings, "PreToolUse") if "sdd_bypass_guard" in c
+    )
+    settings.write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    "PreToolUse": [
+                        {
+                            "matcher": "Bash",
+                            "hooks": [
+                                {"type": "command", "command": "mine-bash"},
+                                {"type": "command", "command": kit_bypass},
+                            ],
+                        }
+                    ],
+                    "Stop": [{"hooks": [{"type": "command", "command": "mine-stop"}]}],
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    bootstrap.main([str(tmp_path)])
+    first = settings.read_text(encoding="utf-8")
+    pre = _commands(settings, "PreToolUse")
+    assert "mine-bash" in pre
+    assert pre.count(kit_bypass) == 1
+    assert any("sdd_contract_hook" in c for c in pre)
+    assert _commands(settings, "Stop") == ["mine-stop"]
+    assert len(_commands(settings, "SessionStart")) == 1
+    bash_groups = [
+        g
+        for g in json.loads(first)["hooks"]["PreToolUse"]
+        if g.get("matcher") == "Bash"
+    ]
+    assert len(bash_groups) == 1
+    bootstrap.main([str(tmp_path)])
+    assert settings.read_text(encoding="utf-8") == first
 
 
 def test_unparseable_settings_are_left_alone(tmp_path: Path) -> None:
@@ -236,6 +292,56 @@ def test_validate_flags_edits_to_pure_kit_files(tmp_path: Path) -> None:
     reviewer.write_text(reviewer.read_text(encoding="utf-8") + "\nlocal tweak\n", encoding="utf-8")
     codes = [v.code for v in validator._validate_kit_drift(tmp_path)]
     assert codes == ["kit-file-drift"]
+
+
+def test_stamp_ignores_line_endings(tmp_path: Path) -> None:
+    """core.autocrlf must not fake drift: LF and CRLF copies both match."""
+    bootstrap.main([str(tmp_path)])
+    validator_path = tmp_path / "scripts/check_sdd_docs.py"
+    spec = importlib.util.spec_from_file_location("installed_validator_eol", validator_path)
+    assert spec and spec.loader
+    validator = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = validator
+    spec.loader.exec_module(validator)
+    reviewer = tmp_path / "docs/dev/reviewers/architect.md"
+    lf = reviewer.read_bytes().replace(b"\r\n", b"\n")
+    for data in (lf, lf.replace(b"\n", b"\r\n")):
+        reviewer.write_bytes(data)
+        assert validator._validate_kit_drift(tmp_path) == []
+        installer = bootstrap.Installer(tmp_path, force=True, dry_run=False)
+        installer.copy("docs/dev/reviewers/architect.md", "docs/dev/reviewers/architect.md")
+        assert installer.actions == ["SAME"]
+        assert reviewer.read_bytes() == data  # an unchanged file is not rewritten
+    reviewer.write_bytes(lf + b"local tweak\r\n")
+    assert [v.code for v in validator._validate_kit_drift(tmp_path)] == ["kit-file-drift"]
+
+
+def _shipped_sources() -> list[Path]:
+    """Every kit file bootstrap.py installs, derived from its own lists."""
+    kit = bootstrap.KIT
+    paths = {kit / source for source, _ in bootstrap.COPY}
+    for tree in bootstrap.COPY_TREES + bootstrap.UI_TREES:
+        paths.update(
+            p
+            for p in (kit / tree).rglob("*")
+            if p.is_file() and p.suffix in {".md", ".py", ".json", ".mdc"}
+        )
+    paths.update(p for p in (kit / "template").rglob("*") if p.is_file())
+    return sorted(p for p in paths if p.is_file())
+
+
+def test_shipped_files_pass_the_kits_own_fixers() -> None:
+    """end-of-file-fixer and trailing-whitespace, so consumers need no excludes."""
+    bad = []
+    for path in _shipped_sources():
+        text = path.read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+        rel = path.relative_to(bootstrap.KIT).as_posix()
+        if text and (not text.endswith("\n") or text.endswith("\n\n")):
+            bad.append(f"{rel}: end-of-file")
+        for number, line in enumerate(text.split("\n"), 1):
+            if line != line.rstrip():
+                bad.append(f"{rel}:{number}: trailing whitespace")
+    assert bad == []
 
 
 def test_force_preserves_customized_files(tmp_path: Path) -> None:
