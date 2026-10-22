@@ -17,6 +17,11 @@
   passes `end-of-file-fixer` and `trailing-whitespace` (a test enforces it), so
   a consumer needs no per-file formatter exclusions. Whitespace only; the
   design-system docs lose markdown trailing-space hard breaks.
+- **Redundant `# noqa: BLE001` comments in the hook scripts.** The
+  `scripts/sdd_*.py` per-file ignore already covers the blind catches, so the
+  inline suppressions are gone (the reason stays as a plain comment). A
+  consumer that excludes the kit scripts from its own linter no longer sees
+  unused-`noqa` findings.
 
 ### Changed — action needed if you keep harness adapter files
 
