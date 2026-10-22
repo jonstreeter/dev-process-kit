@@ -81,4 +81,3 @@ When exploring UI variations, auditing layouts, seeking pattern precedents, or g
 - **Design, prototyping & motion tools:** [Figma](https://figma.com), [Penpot](https://penpot.app) (open source), [Framer](https://framer.com), [Paper](https://paper.design), [Rive](https://rive.app), [Jitter](https://jitter.video), [Lottielab](https://lottielab.com), [Theatre.js](https://theatrejs.com).
 - **Shaders & visual effects:** [ShaderToy](https://shadertoy.com), [cables](https://cables.gl), [NodeToy](https://nodetoy.co), [Unicorn.studio](https://unicorn.studio).
 - **Whiteboarding:** [Excalidraw](https://excalidraw.com), [tldraw](https://tldraw.com).
-

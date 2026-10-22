@@ -200,6 +200,18 @@ def test_harness_pointer_marker(tmp_path: Path, text: str, ok: bool):
     assert codes == ([] if ok else ["copied-harness-doc"])
 
 
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [(_pointer("docs/dev/workflows/verify.md"), True), ("copied skill\n", False)],
+    ids=["marked", "unmarked"],
+)
+def test_codex_skills_are_harness_pointers(tmp_path: Path, text: str, ok: bool):
+    _write(tmp_path / "docs/dev/workflows/verify.md", "# Verify\n")
+    _write(tmp_path / ".codex/skills/verify/SKILL.md", text)
+    codes = [item.code for item in check_sdd_docs.validate_repository(tmp_path)]
+    assert codes == ([] if ok else ["copied-harness-doc"])
+
+
 def test_overlay_must_extend_a_kit_file(tmp_path: Path):
     assert check_sdd_docs.validate_repository(tmp_path) == []
     _write(tmp_path / "docs/dev/workflows/handhold.md", "# Handhold\n")

@@ -8,6 +8,15 @@
   keeps every hook the project already has and adds a kit entry per event only
   when its exact command string is absent; re-runs log `SAME`. The README's
   "merged, never overwritten" claim is now true.
+- **Line endings faked kit drift.** The install stamp and `kit-file-drift` hash
+  file bytes with CRLF normalised to LF, so a `core.autocrlf` checkout (LF on
+  Linux CI, CRLF on Windows) no longer reads unchanged kit files as edited, and
+  an update logs `SAME` instead of rewriting them. A real edit still drifts.
+  Re-run bootstrap once to re-stamp an install made with raw-byte hashes.
+- **Shipped files failed the kit's own fixers.** Every installed kit file now
+  passes `end-of-file-fixer` and `trailing-whitespace` (a test enforces it), so
+  a consumer needs no per-file formatter exclusions. Whitespace only; the
+  design-system docs lose markdown trailing-space hard breaks.
 
 ### Changed — action needed if you keep harness adapter files
 
@@ -18,6 +27,9 @@
   existing docs/dev file outside `docs/dev/project/`; anything else is still
   `copied-harness-doc`. Projects with adapter files must add the marker to each
   one before updating to this release.
+- **`.codex/skills/` is a harness directory.** Its `.md` files follow the same
+  pointer-marker rule as `.claude/skills/`; unmarked ones are
+  `copied-harness-doc`.
 
 ### Added — project overlays
 

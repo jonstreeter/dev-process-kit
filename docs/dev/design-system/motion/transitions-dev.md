@@ -1,8 +1,8 @@
 # transitions.dev — portable CSS + agent skill
 
-**Site:** https://transitions.dev/  
-**Skill repo:** https://github.com/Jakubantalik/transitions.dev  
-**Legacy mirror:** https://github.com/Jakubantalik/transitions-dev  
+**Site:** https://transitions.dev/
+**Skill repo:** https://github.com/Jakubantalik/transitions.dev
+**Legacy mirror:** https://github.com/Jakubantalik/transitions-dev
 **License:** free recipes are copy-ready CSS. Pro recipes require a Transitions Pro plan.
 
 Not a component library. Each pattern is namespaced under `t-*` selectors, uses semantic custom properties, documents HTML hooks, and ships a `prefers-reduced-motion` guard.

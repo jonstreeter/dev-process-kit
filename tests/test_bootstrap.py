@@ -294,6 +294,56 @@ def test_validate_flags_edits_to_pure_kit_files(tmp_path: Path) -> None:
     assert codes == ["kit-file-drift"]
 
 
+def test_stamp_ignores_line_endings(tmp_path: Path) -> None:
+    """core.autocrlf must not fake drift: LF and CRLF copies both match."""
+    bootstrap.main([str(tmp_path)])
+    validator_path = tmp_path / "scripts/check_sdd_docs.py"
+    spec = importlib.util.spec_from_file_location("installed_validator_eol", validator_path)
+    assert spec and spec.loader
+    validator = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = validator
+    spec.loader.exec_module(validator)
+    reviewer = tmp_path / "docs/dev/reviewers/architect.md"
+    lf = reviewer.read_bytes().replace(b"\r\n", b"\n")
+    for data in (lf, lf.replace(b"\n", b"\r\n")):
+        reviewer.write_bytes(data)
+        assert validator._validate_kit_drift(tmp_path) == []
+        installer = bootstrap.Installer(tmp_path, force=True, dry_run=False)
+        installer.copy("docs/dev/reviewers/architect.md", "docs/dev/reviewers/architect.md")
+        assert installer.actions == ["SAME"]
+        assert reviewer.read_bytes() == data  # an unchanged file is not rewritten
+    reviewer.write_bytes(lf + b"local tweak\r\n")
+    assert [v.code for v in validator._validate_kit_drift(tmp_path)] == ["kit-file-drift"]
+
+
+def _shipped_sources() -> list[Path]:
+    """Every kit file bootstrap.py installs, derived from its own lists."""
+    kit = bootstrap.KIT
+    paths = {kit / source for source, _ in bootstrap.COPY}
+    for tree in bootstrap.COPY_TREES + bootstrap.UI_TREES:
+        paths.update(
+            p
+            for p in (kit / tree).rglob("*")
+            if p.is_file() and p.suffix in {".md", ".py", ".json", ".mdc"}
+        )
+    paths.update(p for p in (kit / "template").rglob("*") if p.is_file())
+    return sorted(p for p in paths if p.is_file())
+
+
+def test_shipped_files_pass_the_kits_own_fixers() -> None:
+    """end-of-file-fixer and trailing-whitespace, so consumers need no excludes."""
+    bad = []
+    for path in _shipped_sources():
+        text = path.read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+        rel = path.relative_to(bootstrap.KIT).as_posix()
+        if text and (not text.endswith("\n") or text.endswith("\n\n")):
+            bad.append(f"{rel}: end-of-file")
+        for number, line in enumerate(text.split("\n"), 1):
+            if line != line.rstrip():
+                bad.append(f"{rel}:{number}: trailing whitespace")
+    assert bad == []
+
+
 def test_force_preserves_customized_files(tmp_path: Path) -> None:
     """--force is the documented update path; it must not eat your setup.
 

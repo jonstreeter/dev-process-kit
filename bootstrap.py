@@ -103,8 +103,13 @@ def default_python() -> str:
     return "python" if os.name == "nt" else "python3"
 
 
+def _lf(data: bytes) -> bytes:
+    """CRLF to LF, so core.autocrlf cannot fake drift or a rewrite."""
+    return data.replace(b"\r\n", b"\n")
+
+
 def _sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+    return hashlib.sha256(_lf(data)).hexdigest()
 
 # Directories that must exist in a fresh clone, so they carry a .gitkeep.
 KEEP_DIRS: tuple[str, ...] = (
@@ -159,7 +164,7 @@ class Installer:
             return
         data = self.render(source)
         pure = target_rel not in CUSTOMIZED
-        if target.exists() and data == target.read_bytes():
+        if target.exists() and _lf(data) == _lf(target.read_bytes()):
             if pure:
                 self.installed[target_rel] = _sha(data)
             self.log("SAME", target_rel)

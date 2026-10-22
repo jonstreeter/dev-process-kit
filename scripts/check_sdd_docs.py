@@ -365,6 +365,7 @@ def _validate_harnesses(root: Path, repository_files: set[str]) -> list[Violatio
         ".roo/agents",
         ".claude/agents",
         ".claude/skills",
+        ".codex/skills",
     }
     for relative in sorted(repository_files):
         # Cheap string tests first; touch the disk only for real candidates.
@@ -437,7 +438,10 @@ def _validate_kit_drift(root: Path) -> list[Violation]:
         path = root / relative
         if not isinstance(expected, str) or not path.is_file():
             continue
-        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        # CRLF normalised to LF, as in bootstrap's stamp: a checkout's
+        # line-ending setting must not read as drift.
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        if hashlib.sha256(data).hexdigest() != expected:
             violations.append(
                 Violation(
                     relative,
