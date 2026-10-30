@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.2.0 — token and session hygiene, accept-gate, and dogfooding
+
+### Added — token and session hygiene (harness-agnostic)
+
+- **Subagent model-tier guard (`scripts/sdd_subagent_guard.py`).** Refuses
+  untiered `general-purpose` subagent calls that omit an explicit `model`
+  parameter (`haiku` / `sonnet` / `opus`) and would otherwise inherit the
+  parent's top-tier model by default. Wired into `.claude/settings.json`
+  `PreToolUse` (`Agent|Task`) and callable as a plain CLI from any harness.
+- **Single-command Handhold & session hygiene in `check_sdd_docs.py status`.**
+  `status` now includes recent commits, stash count, active worktrees, and
+  `park/*` branch inspection (including `git cherry` patch-equivalence),
+  replacing 6–8 separate git tool calls per Handhold turn with one CLI call. It
+  also reports the token footprint of `AGENTS.md` and harness rule files, flags
+  active high-overhead MCP servers (`browsermcp`, `playwright`, `puppeteer`,
+  `devtools`), and tracks `.sdd/session.json` to warn when a session switches
+  branches/plans or runs `>=8h` without a reset (`--reset-session`).
+- **Optional owner-configured `AGENTS.md` token budget.** `bootstrap.py`
+  accepts `--max-agents-tokens N` (remembered in `.dev-process-kit.json` as
+  `max_agents_md_tokens`), and `check_sdd_docs.py validate` reports
+  `agents-md-budget` when `AGENTS.md` exceeds that ceiling.
+- **Single-command Super Looper `accept-gate` and standalone `phase-worker.md`.**
+  `check_sdd_docs.py accept-gate` checks phase commit existence, active handoff
+  baton, prior baton archiving, tracker status, verification log `PASS`,
+  commit `diff-tree` allowlist, and clean packed files in one CLI call. Static
+  phase-worker rules now live in `docs/dev/workflows/phase-worker.md` so
+  handoff batons store only the dynamic `CONTEXT PACK` rather than regenerating
+  80 lines of boilerplate on every phase.
+
+### Added — dogfooding on `dev-process-kit` itself
+
+- **Self-hosted SDD configuration.** `dev-process-kit` now carries its own
+  `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.cursor/`, `.kilocode/`,
+  `.roo/`, `.pre-commit-config.yaml`, `docs/dev/adr/ADR-0001-three-layer-architecture.md`,
+  `docs/dev/contracts.json`, and `docs/dev/project/workflows/verify.md`.
+
 ## 1.1.0 — project overlays and upstreamed process content
 
 ### Fixed
@@ -35,33 +71,6 @@
 - **`.codex/skills/` is a harness directory.** Its `.md` files follow the same
   pointer-marker rule as `.claude/skills/`; unmarked ones are
   `copied-harness-doc`.
-
-### Added — token and session hygiene (harness-agnostic)
-
-- **Subagent model-tier guard (`scripts/sdd_subagent_guard.py`).** Refuses
-  untiered `general-purpose` subagent calls that omit an explicit `model`
-  parameter (`haiku` / `sonnet` / `opus`) and would otherwise inherit the
-  parent's top-tier model by default. Wired into `.claude/settings.json`
-  `PreToolUse` (`Agent|Task`) and callable as a plain CLI from any harness.
-- **Single-command Handhold & session hygiene in `check_sdd_docs.py status`.**
-  `status` now includes recent commits, stash count, active worktrees, and
-  `park/*` branch inspection (including `git cherry` patch-equivalence),
-  replacing 6–8 separate git tool calls per Handhold turn with one CLI call. It
-  also reports the token footprint of `AGENTS.md` and harness rule files, flags
-  active high-overhead MCP servers (`browsermcp`, `playwright`, `puppeteer`,
-  `devtools`), and tracks `.sdd/session.json` to warn when a session switches
-  branches/plans or runs `>=8h` without a reset (`--reset-session`).
-- **Optional owner-configured `AGENTS.md` token budget.** `bootstrap.py`
-  accepts `--max-agents-tokens N` (remembered in `.dev-process-kit.json` as
-  `max_agents_md_tokens`), and `check_sdd_docs.py validate` reports
-  `agents-md-budget` when `AGENTS.md` exceeds that ceiling.
-- **Single-command Super Looper `accept-gate` and standalone `phase-worker.md`.**
-  `check_sdd_docs.py accept-gate` checks phase commit existence, active handoff
-  baton, prior baton archiving, tracker status, verification log `PASS`,
-  commit `diff-tree` allowlist, and clean packed files in one CLI call. Static
-  phase-worker rules now live in `docs/dev/workflows/phase-worker.md` so
-  handoff batons store only the dynamic `CONTEXT PACK` rather than regenerating
-  80 lines of boilerplate on every phase.
 
 ### Added — project overlays
 
