@@ -90,6 +90,24 @@ Where a harness offers slash commands, skills, or named agents, those may be
 wired to this workflow — as pointers to the file, carrying no rules of their
 own, exactly like every other adapter.
 
+## Model capability tiers and session hygiene
+
+Every harness that spawns subagents or manages long sessions follows the same
+layer-1 cost rules (enforced early by `scripts/sdd_subagent_guard.py` and
+surfaced by `scripts/check_sdd_docs.py status`):
+
+| Tier | Role | Example model mapping |
+| --- | --- | --- |
+| `fast` | Narrow read-only scouting, mechanical checks, log summaries | `haiku` / mini |
+| `worker` | Default for [`../workflows/super-looper.md`](../workflows/super-looper.md) phase workers and bounded coding | `sonnet` / standard |
+| `deep` | Spec/architecture design, adversarial synthesis, hard-block root-cause diagnosis | `opus` / frontier |
+
+Never spawn a `general-purpose` subagent without an explicit model tier, and
+never spawn a subagent just to run `rg` or read files. When switching tasks,
+parking a branch, or finishing a workflow, start a fresh session (`/clear` or
+new chat) and run `python3 scripts/check_sdd_docs.py status --reset-session` so
+prior conversation history is not billed on every turn of the new task.
+
 ## The pointer marker
 
 Markdown files in a harness's agent or skill directories (`.claude/agents/`,

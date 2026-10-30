@@ -189,6 +189,32 @@ These four are generic on purpose. The lenses that actually catch things are
 the ones written for *this* project's failure modes — see
 [`reviewers/writing-a-lens.md`](reviewers/writing-a-lens.md) and add them here.
 
+## Token and session hygiene
+
+Because the kit externalizes durable state to repository files (`status`, plan
+trackers, `handoffs/`, and `park/` branches), long-lived sessions and untiered
+subagents waste tokens without adding capability:
+
+- **One task per session.** Start a fresh session (`/clear` or new chat) when
+  switching tasks, after parking a finished branch, or after writing a handoff.
+  Run `python3 scripts/check_sdd_docs.py status --reset-session` when resetting.
+- **No subagents for search.** Use `rg` and targeted file reads in the active
+  session; spawning a subagent re-bills the system prompt, `AGENTS.md`, and MCP
+  schemas.
+- **Explicit capability tiers for subagents.** When a subagent is required,
+  select the model tier explicitly (`fast` / `haiku` for scouting and checks;
+  `worker` / `sonnet` for [`workflows/super-looper.md`](workflows/super-looper.md)
+  phase workers and bounded coding; `deep` / `opus` only for architecture,
+  adversarial review synthesis, or hard-block diagnosis). `scripts/sdd_subagent_guard.py`
+  blocks untiered `general-purpose` subagent calls that silently inherit the
+  top-tier model.
+- **CLI runners over persistent heavy MCP servers.** Prefer zero-idle-token CLI
+  test runners (such as `npx playwright test`) for verification; keep heavy
+  interactive MCP servers (`browsermcp`) disabled unless actively debugging UI.
+- **Keep `AGENTS.md` lean.** Put domain reference prose, architecture notes, and
+  CI policy in `docs/dev/project/` overlays so they load on demand rather than on
+  every turn.
+
 ## Wiring a harness
 
 To make any tool spec-driven, its native rules file should contain **only a

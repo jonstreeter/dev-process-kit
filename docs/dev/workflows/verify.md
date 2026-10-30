@@ -1,6 +1,6 @@
 # Workflow: verify
 
-> **Harness-neutral workflow.** Run the full verification loop: static checks and tests. In Claude this is the `verify` skill; in other harnesses, read and follow this file directly. Prefer concise wrapper scripts that write full logs to disk and print only the useful summary, if this project has them.
+> **Harness-neutral workflow.** Run the full verification loop: static checks and tests. In Claude this is the `verify` skill; in other harnesses, read and follow this file directly. Prefer concise wrapper scripts or quiet runner flags (`-q`, `--tb=short`) that write full logs to disk and print only the useful summary, and prefer headless CLI test runners (e.g. `npx playwright test`) over interactive browser MCP servers (`browsermcp`) so verification does not bloat context on every turn.
 
 ## Instructions
 

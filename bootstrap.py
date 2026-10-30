@@ -46,6 +46,7 @@ COPY: tuple[tuple[str, str], ...] = (
     ("scripts/sdd_contract_hook.py", "scripts/sdd_contract_hook.py"),
     ("scripts/sdd_tripwire.py", "scripts/sdd_tripwire.py"),
     ("scripts/sdd_bypass_guard.py", "scripts/sdd_bypass_guard.py"),
+    ("scripts/sdd_subagent_guard.py", "scripts/sdd_subagent_guard.py"),
     ("template/AGENTS.md", "AGENTS.md"),
     ("template/CLAUDE.md", "CLAUDE.md"),
     ("template/.pre-commit-config.yaml", ".pre-commit-config.yaml"),
@@ -135,12 +136,14 @@ class Installer:
         dry_run: bool,
         ui: bool = False,
         python: str | None = None,
+        max_agents_tokens: int | None = None,
     ) -> None:
         self.dest = dest
         self.force = force
         self.dry_run = dry_run
         self.ui = ui
         self.python = python or default_python()
+        self.max_agents_tokens = max_agents_tokens
         self.actions: list[str] = []
         self.pending_merges: list[str] = []
         # Pure kit files as installed, by hash: `check_sdd_docs.py validate`
@@ -313,7 +316,7 @@ class Installer:
                 )
             except (OSError, json.JSONDecodeError):
                 previous = ""
-        payload = {
+        payload: dict[str, object] = {
             "source": "dev-process-kit",
             "version": VERSION,
             "revision": revision,
@@ -321,6 +324,8 @@ class Installer:
             "python": self.python,
             "files": dict(sorted(self.installed.items())),
         }
+        if self.max_agents_tokens is not None and self.max_agents_tokens > 0:
+            payload["max_agents_md_tokens"] = self.max_agents_tokens
         if not self.dry_run:
             stamp_path.write_text(
                 json.dumps(payload, indent=2) + "\n", encoding="utf-8"
@@ -359,6 +364,12 @@ def main(argv: list[str] | None = None) -> int:
         help="interpreter name hooks should call (default: remembered, else "
         f"{default_python()!r} on this OS)",
     )
+    parser.add_argument(
+        "--max-agents-tokens",
+        type=int,
+        default=None,
+        help="optional owner-authorized token ceiling for AGENTS.md (0 to clear; remembered)",
+    )
     args = parser.parse_args(argv)
 
     dest = Path(args.destination).resolve()
@@ -378,8 +389,21 @@ def main(argv: list[str] | None = None) -> int:
     else:
         ui_choice = False
     python = args.python or (previous or {}).get("python") or default_python()
+    prev_limit = (previous or {}).get("max_agents_md_tokens")
+    max_agents_tokens = (
+        args.max_agents_tokens
+        if args.max_agents_tokens is not None
+        else (prev_limit if isinstance(prev_limit, int) else None)
+    )
 
-    installer = Installer(dest, args.force, args.dry_run, ui=ui_choice, python=python)
+    installer = Installer(
+        dest,
+        args.force,
+        args.dry_run,
+        ui=ui_choice,
+        python=python,
+        max_agents_tokens=max_agents_tokens,
+    )
     for source_rel, target_rel in COPY:
         installer.copy(source_rel, target_rel)
     for tree in COPY_TREES + (UI_TREES if ui_choice else ()):

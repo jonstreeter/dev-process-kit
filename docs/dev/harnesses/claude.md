@@ -15,8 +15,9 @@ Everything below is a **shim**: it calls `scripts/*.py` and adds no rules.
 
 | Hook | Calls | Layer-1 rule it front-loads | If absent |
 | --- | --- | --- | --- |
-| `SessionStart` | `check_sdd_docs.py status` | Conformance item 2 (load state) | Agent reads the repo to rediscover state, or misses a handoff |
+| `SessionStart` | `check_sdd_docs.py status` | Conformance item 2 (load state + session/MCP/context hygiene) | Agent reads the repo to rediscover state, or misses a handoff / bloated context warning |
 | `PreToolUse` (Bash) | `sdd_bypass_guard.py` | Conformance item 4 (no bypass) | Pre-commit is skippable locally; CI still catches it |
+| `PreToolUse` (Agent\|Task) | `sdd_subagent_guard.py` | Explicit subagent capability tier (`haiku` / `sonnet` / `opus`) | Untiered `general-purpose` subagents silently inherit the top-tier model |
 | `PreToolUse` (edit tools) | `sdd_contract_hook.py` | Conformance item 3 (preflight) | Pre-commit and the CI contract-impact gate catch it at commit/PR time |
 | `PostToolUse` (edit tools) | `sdd_tripwire.py` | The escalation tripwire in `AGENTS.md` | The agent still carries the tripwire in its instructions; the hook is a backstop for the mechanical cases |
 

@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
@@ -927,12 +928,129 @@ def impact_repository(
 
 
 # --------------------------------------------------------------------------
-# status / progress — harness-neutral session state and tracker gate.
+# status / progress / accept-gate — harness-neutral session state and gates.
 # Any harness (or a human) runs these; nothing here is tool-specific.
 # --------------------------------------------------------------------------
 
 TRACKER_ROW_RE = re.compile(r"^\|\s*\d+\s*\|.*\|\s*([^|]+?)\s*\|\s*$")
+TRACKER_TASK_RE = re.compile(r"^\|\s*(\d+)\s*\|.*\|\s*([^|]+?)\s*\|\s*$")
 STATUS_SYMBOLS = {"todo": "☐", "wip": "▶", "done": "✅", "blocked": "⛔"}
+PHASE_STATUS_SYMBOLS = {
+    "DONE": "✅",
+    "SOFT_HOLD": "✅",
+    "HARD_BLOCK": "⛔",
+    "INCOMPLETE": "▶",
+}
+SESSION_STATE = ".sdd/session.json"
+SESSION_MAX_AGE_SECONDS = 8 * 3600
+AGENTS_TOKEN_ADVISORY = 3000
+ALWAYS_LOADED_FILES = (
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".cursor/rules/sdd.mdc",
+    ".kilocode/rules/sdd.md",
+    ".roo/rules/sdd.md",
+)
+MCP_CONFIG_FILES = (
+    ".mcp.json",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".cursor/mcp.json",
+    ".kilocode/mcp.json",
+    ".roo/mcp.json",
+)
+HEAVY_MCP_PATTERNS = ("browser", "playwright", "puppeteer", "devtools", "chrome")
+
+
+def _estimate_tokens(data: bytes) -> int:
+    normalized = data.replace(b"\r\n", b"\n")
+    return (len(normalized) + 3) // 4 if normalized else 0
+
+
+def _context_footprint(root: Path) -> dict[str, Any]:
+    """Measure always-loaded instruction files so per-turn bloat is visible."""
+    files: list[dict[str, Any]] = []
+    agents_tokens = 0
+    total_tokens = 0
+    for relative in ALWAYS_LOADED_FILES:
+        path = root / relative
+        if not path.is_file():
+            continue
+        try:
+            data = path.read_bytes()
+        except OSError:
+            continue
+        tokens = _estimate_tokens(data)
+        if relative == "AGENTS.md":
+            agents_tokens = tokens
+        total_tokens += tokens
+        files.append({"path": relative, "bytes": len(data), "tokens": tokens})
+    return {
+        "agents_md_tokens": agents_tokens,
+        "total_tokens": total_tokens,
+        "files": files,
+    }
+
+
+def _validate_instruction_budget(root: Path) -> list[Violation]:
+    """Enforce an owner-configured AGENTS.md token ceiling when set in the stamp."""
+    try:
+        stamp = json.loads((root / KIT_STAMP).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    limit = stamp.get("max_agents_md_tokens") if isinstance(stamp, dict) else None
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
+        return []
+    agents_path = root / "AGENTS.md"
+    if not agents_path.is_file():
+        return []
+    try:
+        tokens = _estimate_tokens(agents_path.read_bytes())
+    except OSError:
+        return []
+    if tokens <= limit:
+        return []
+    return [
+        Violation(
+            "AGENTS.md",
+            1,
+            "agents-md-budget",
+            f"AGENTS.md is ~{tokens} tokens (owner limit {limit}); move domain "
+            "reference prose to docs/dev/project/ overlays so it is not billed every turn",
+        )
+    ]
+
+
+def _active_mcp_servers(root: Path) -> tuple[list[str], list[str]]:
+    """Discover enabled MCP servers and flag high-overhead browser/DOM servers."""
+    active: dict[str, str] = {}
+    for relative in MCP_CONFIG_FILES:
+        path = root / relative
+        if not path.is_file():
+            continue
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        servers = payload.get("mcpServers")
+        if not isinstance(servers, dict):
+            continue
+        for name, config in servers.items():
+            if not isinstance(name, str) or not name:
+                continue
+            if isinstance(config, dict) and config.get("disabled") is True:
+                continue
+            serialized = json.dumps(config).lower() if isinstance(config, dict) else ""
+            active.setdefault(name, f"{name.lower()} {serialized}")
+    names = sorted(active)
+    heavy = [
+        name
+        for name in names
+        if any(pattern in active[name] for pattern in HEAVY_MCP_PATTERNS)
+    ]
+    return names, heavy
 
 
 def _git(root: Path, *args: str) -> str:
@@ -943,6 +1061,156 @@ def _git(root: Path, *args: str) -> str:
     except (FileNotFoundError, subprocess.CalledProcessError):
         return ""
     return result.stdout
+
+
+def _worktrees(root: Path) -> list[dict[str, str]]:
+    """Parse `git worktree list --porcelain` into path + branch pairs."""
+    out = _git(root, "worktree", "list", "--porcelain")
+    if not out:
+        return []
+    entries: list[dict[str, str]] = []
+    current: dict[str, str] = {}
+    for line in out.splitlines():
+        if not line.strip():
+            if current:
+                entries.append(current)
+                current = {}
+            continue
+        if line.startswith("worktree "):
+            current["path"] = line.removeprefix("worktree ").strip()
+        elif line.startswith("branch "):
+            ref = line.removeprefix("branch ").strip()
+            current["branch"] = ref.removeprefix("refs/heads/")
+    if current:
+        entries.append(current)
+    return entries
+
+
+def _default_base_ref(root: Path) -> str:
+    for candidate in ("main", "master"):
+        if _git(root, "rev-parse", "--verify", candidate).strip():
+            return candidate
+    return "HEAD"
+
+
+def _parked_branches(
+    root: Path, worktrees: list[dict[str, str]]
+) -> list[dict[str, Any]]:
+    """Inspect `park/*` branches in one pass for Handhold."""
+    raw = _git(root, "branch", "--list", "park/*", "--format=%(refname:short)")
+    if not raw.strip():
+        return []
+    root_resolved = root.resolve()
+    other_worktree_branches = {
+        wt.get("branch", "")
+        for wt in worktrees
+        if wt.get("branch")
+        and wt.get("path")
+        and Path(wt["path"]).resolve() != root_resolved
+    }
+    base = _default_base_ref(root)
+    parked: list[dict[str, Any]] = []
+    for branch in sorted(line.strip() for line in raw.splitlines() if line.strip()):
+        active_elsewhere = branch in other_worktree_branches
+        commits = [
+            line.strip()
+            for line in _git(root, "log", "--oneline", f"{base}..{branch}").splitlines()
+            if line.strip()
+        ]
+        cherry_lines = [
+            line.strip()
+            for line in _git(root, "cherry", base, branch).splitlines()
+            if line.strip()
+        ]
+        has_unmerged = any(line.startswith("+") for line in cherry_lines)
+        stale = not commits or (bool(cherry_lines) and not has_unmerged)
+        parked.append(
+            {
+                "branch": branch,
+                "commits": commits,
+                "active_in_worktree": active_elsewhere,
+                "stale": stale,
+            }
+        )
+    return parked
+
+
+def check_session_hygiene(
+    root: Path,
+    branch: str,
+    in_progress_plans: Sequence[str],
+    *,
+    reset: bool = False,
+    record: bool = False,
+    now: float | None = None,
+) -> list[str]:
+    """Detect task/branch switches or >=8h sessions using local .sdd/session.json."""
+    timestamp = time.time() if now is None else now
+    state_path = root / SESSION_STATE
+    current_plans = sorted(in_progress_plans)
+    existing: dict[str, Any] | None = None
+    if not reset and state_path.is_file():
+        try:
+            loaded = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                existing = loaded
+        except (OSError, json.JSONDecodeError):
+            existing = None
+
+    advisories: list[str] = []
+    started_at = timestamp
+    if existing is not None:
+        old_branch = existing.get("branch")
+        old_plans = existing.get("active_plans")
+        raw_started = existing.get("started_at")
+        if isinstance(raw_started, (int, float)):
+            started_at = float(raw_started)
+        branch_switched = (
+            isinstance(old_branch, str)
+            and bool(old_branch)
+            and bool(branch)
+            and old_branch != branch
+        )
+        plans_switched = (
+            isinstance(old_plans, list)
+            and bool(old_plans)
+            and bool(current_plans)
+            and sorted(str(p) for p in old_plans) != current_plans
+        )
+        if branch_switched:
+            advisories.append(
+                f"Branch changed since session start ({old_branch} -> {branch}). "
+                "Start a fresh session (/clear) so prior task context is not billed every turn."
+            )
+            started_at = timestamp
+        elif plans_switched:
+            advisories.append(
+                f"Active plan changed ({', '.join(str(p) for p in old_plans)} -> "
+                f"{', '.join(current_plans)}). Start a fresh session (/clear) to shed prior context."
+            )
+            started_at = timestamp
+        elif timestamp - started_at >= SESSION_MAX_AGE_SECONDS:
+            hours = int((timestamp - started_at) // 3600)
+            advisories.append(
+                f"Session state is {hours}h old (>=8h). Stop or /clear long-running sessions, "
+                "then run `python3 scripts/check_sdd_docs.py status --reset-session`."
+            )
+
+    if record or reset:
+        payload = {
+            "branch": branch,
+            "active_plans": current_plans,
+            "started_at": timestamp if reset else started_at,
+            "updated_at": timestamp,
+        }
+        try:
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            state_path.write_text(
+                json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8"
+            )
+        except OSError:
+            pass
+    return advisories
 
 
 def plan_progress(path: Path) -> dict[str, int]:
@@ -972,8 +1240,10 @@ def _handoff_notes(root: Path) -> list[str]:
     return sorted(notes)
 
 
-def repository_status(root: Path) -> dict[str, Any]:
-    """Everything a fresh session needs to resume without re-reading the repo."""
+def repository_status(
+    root: Path, *, reset_session: bool = False, record_session: bool = False
+) -> dict[str, Any]:
+    """Everything a fresh session or Handhold turn needs in one CLI call."""
     root = root.resolve()
     active_specs = []
     for path in _markdown_files(root, "specs"):
@@ -993,18 +1263,53 @@ def repository_status(root: Path) -> dict[str, Any]:
                 "tasks": plan_progress(path),
             }
         )
+    branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
     dirty = [line[3:] for line in _git(root, "status", "--porcelain").splitlines()]
+    recent_commits = [
+        line.strip()
+        for line in _git(root, "log", "--oneline", "-3").splitlines()
+        if line.strip()
+    ]
+    stashes = [
+        line.strip()
+        for line in _git(root, "stash", "list").splitlines()
+        if line.strip()
+    ]
+    worktrees = _worktrees(root)
+    parked = _parked_branches(root, worktrees)
+    footprint = _context_footprint(root)
+    mcp_servers, heavy_mcp = _active_mcp_servers(root)
+    in_progress = [
+        plan["path"] for plan in active_plans if plan["status"] == "In progress"
+    ]
+    advisories = check_session_hygiene(
+        root,
+        branch,
+        in_progress,
+        reset=reset_session,
+        record=record_session,
+    )
     return {
-        "branch": _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip(),
+        "branch": branch,
         "specs": active_specs,
         "plans": active_plans,
         "handoffs": _handoff_notes(root),
         "uncommitted": dirty,
+        "recent_commits": recent_commits,
+        "stash_count": len(stashes),
+        "worktrees": worktrees,
+        "parked": parked,
+        "context_footprint": footprint,
+        "active_mcp_servers": mcp_servers,
+        "heavy_mcp_servers": heavy_mcp,
+        "session_advisories": advisories,
     }
 
 
 def _print_status(state: dict[str, Any]) -> None:
     print(f"BRANCH {state['branch'] or '(unknown)'}")
+    if state.get("recent_commits"):
+        print(f"HEAD   {state['recent_commits'][0]}")
     if state["handoffs"]:
         print("\nHANDOFF NOTES (read the newest first)")
         for note in state["handoffs"][-3:]:
@@ -1029,6 +1334,201 @@ def _print_status(state: dict[str, Any]) -> None:
             print(f"  {entry}")
         if len(state["uncommitted"]) > 10:
             print(f"  ... {len(state['uncommitted']) - 10} more")
+    if state.get("stash_count"):
+        print(f"\nSTASHES {state['stash_count']}")
+    if state.get("parked"):
+        print("\nPARKED BRANCHES")
+        for item in state["parked"]:
+            if item["active_in_worktree"]:
+                tag = "active in another worktree"
+            elif item["stale"]:
+                tag = "stale (patch-equivalent to base)"
+            else:
+                head_summary = item["commits"][0] if item["commits"] else "no commits"
+                tag = f"{len(item['commits'])} commit(s) — {head_summary}"
+            print(f"  {item['branch']}: {tag}")
+    footprint = state.get("context_footprint") or {}
+    agents_tokens = footprint.get("agents_md_tokens", 0)
+    if agents_tokens >= AGENTS_TOKEN_ADVISORY:
+        print(
+            f"\nCONTEXT FOOTPRINT: AGENTS.md is ~{agents_tokens} tokens — move domain "
+            "reference prose to docs/dev/project/ overlays so it is not billed every turn."
+        )
+    heavy_mcp = state.get("heavy_mcp_servers") or []
+    if heavy_mcp:
+        print(
+            f"\nMCP HYGIENE: active heavy MCP server(s): {', '.join(heavy_mcp)} — "
+            "turn off when not needed; prefer CLI runners (e.g. playwright test) for verification."
+        )
+    for advisory in state.get("session_advisories") or []:
+        print(f"\nSESSION HYGIENE: {advisory}")
+
+
+def accept_gate(
+    root: Path,
+    plan_path: str | Path,
+    commit: str,
+    handoff_path: str | Path,
+    files: Sequence[str | Path],
+    tasks: Sequence[int] = (),
+    phase_status: str = "DONE",
+    archived_handoff: str | Path | None = None,
+) -> list[Violation]:
+    """Run the Super Looper mechanical artifact accept-gate in one call."""
+    root = root.resolve()
+    plan_rel = _normalize_candidate(root, plan_path)
+    handoff_rel = _normalize_candidate(root, handoff_path)
+    normalized_files = [_normalize_candidate(root, item) for item in files]
+    archived_rel = (
+        _normalize_candidate(root, archived_handoff)
+        if archived_handoff and str(archived_handoff).lower() != "none"
+        else None
+    )
+    violations: list[Violation] = []
+
+    resolved_commit = _git(root, "rev-parse", "--verify", f"{commit}^{{commit}}").strip()
+    if not resolved_commit:
+        violations.append(
+            Violation(
+                plan_rel,
+                1,
+                "missing-phase-commit",
+                f"claimed commit {commit!r} does not exist in git",
+            )
+        )
+        return violations
+
+    short_commit = resolved_commit[:7]
+    changed_paths = [
+        line.strip()
+        for line in _git(
+            root, "diff-tree", "--no-commit-id", "--name-only", "-r", resolved_commit
+        ).splitlines()
+        if line.strip()
+    ]
+    handoff_file = root / handoff_rel
+    if (
+        not handoff_file.is_file()
+        or not handoff_rel.startswith("docs/dev/handoffs/")
+        or "/archive/" in handoff_rel
+    ):
+        violations.append(
+            Violation(
+                handoff_rel,
+                1,
+                "missing-phase-handoff",
+                "active handoff baton must exist under docs/dev/handoffs/",
+            )
+        )
+    else:
+        handoff_text = handoff_file.read_text(encoding="utf-8-sig")
+        if (
+            handoff_rel not in changed_paths
+            and commit not in handoff_text
+            and short_commit not in handoff_text
+        ):
+            violations.append(
+                Violation(
+                    handoff_rel,
+                    1,
+                    "handoff-commit-mismatch",
+                    f"handoff was not committed in {short_commit} and does not reference it",
+                )
+            )
+
+    if archived_rel:
+        archived_file = root / archived_rel
+        prior_active = root / "docs/dev/handoffs" / Path(archived_rel).name
+        if not archived_file.is_file() or prior_active.exists():
+            violations.append(
+                Violation(
+                    archived_rel,
+                    1,
+                    "unarchived-prior-handoff",
+                    "prior handoff baton was not moved to docs/dev/handoffs/archive/",
+                )
+            )
+
+    plan_file = root / plan_rel
+    if not plan_file.is_file():
+        violations.append(
+            Violation(plan_rel, 1, "missing-plan", f"plan {plan_rel} does not exist")
+        )
+    else:
+        plan_text = plan_file.read_text(encoding="utf-8-sig")
+        expected_symbol = PHASE_STATUS_SYMBOLS.get(phase_status.upper(), "✅")
+        rows: dict[int, str] = {}
+        for line in plan_text.splitlines():
+            match = TRACKER_TASK_RE.match(line.rstrip())
+            if match:
+                rows[int(match.group(1))] = match.group(2)
+        for task_num in tasks:
+            cell = rows.get(task_num)
+            if cell is None or expected_symbol not in cell:
+                violations.append(
+                    Violation(
+                        plan_rel,
+                        1,
+                        "tracker-status-mismatch",
+                        f"task {task_num} status does not match {phase_status} "
+                        f"(expected {expected_symbol})",
+                    )
+                )
+        if phase_status.upper() in {"DONE", "SOFT_HOLD"}:
+            parts = plan_text.split("## Verification log", maxsplit=1)
+            if len(parts) < 2 or "PASS" not in parts[1]:
+                violations.append(
+                    Violation(
+                        plan_rel,
+                        1,
+                        "missing-verification-log",
+                        "plan Verification log has no PASS entry",
+                    )
+                )
+
+    allowed_exact = {plan_rel, handoff_rel, *normalized_files}
+    if archived_rel:
+        allowed_exact.add(archived_rel)
+        allowed_exact.add(f"docs/dev/handoffs/{Path(archived_rel).name}")
+
+    def _is_allowed(candidate: str) -> bool:
+        if candidate in allowed_exact:
+            return True
+        return any(
+            path_matches(candidate, pattern)
+            or candidate.startswith(pattern.rstrip("/") + "/")
+            for pattern in normalized_files
+        )
+
+    for changed in changed_paths:
+        if not _is_allowed(changed):
+            violations.append(
+                Violation(
+                    changed,
+                    1,
+                    "unauthorized-phase-file",
+                    f"commit {short_commit} modified {changed} outside packed files allowlist",
+                )
+            )
+
+    if phase_status.upper() in {"DONE", "SOFT_HOLD"}:
+        dirty_paths = [
+            line[3:].strip()
+            for line in _git(root, "status", "--porcelain").splitlines()
+            if len(line) > 3
+        ]
+        for dirty in dirty_paths:
+            if _is_allowed(dirty):
+                violations.append(
+                    Violation(
+                        dirty,
+                        1,
+                        "uncommitted-phase-file",
+                        f"packed path {dirty} has uncommitted changes after {phase_status}",
+                    )
+                )
+
+    return sorted(set(violations))
 
 
 def progress_gate(root: Path, strict: bool) -> tuple[list[str], list[Violation]]:
@@ -1105,11 +1605,25 @@ def validate_repository(root: Path) -> list[Violation]:
     violations.extend(_validate_harnesses(root, repository_files))
     violations.extend(_validate_overlays(repository_files))
     violations.extend(_validate_kit_drift(root))
+    violations.extend(_validate_instruction_budget(root))
     registry, registry_violations = load_contract_registry(root)
     violations.extend(registry_violations)
     if registry is not None:
         violations.extend(validate_contract_registry(root, registry, repository_files))
     return sorted(set(violations))
+
+
+def _parse_task_numbers(raw: str) -> list[int]:
+    tasks: list[int] = []
+    for token in re.split(r"[,\s]+", raw.strip()):
+        if not token:
+            continue
+        if "-" in token:
+            start_s, end_s = token.split("-", maxsplit=1)
+            tasks.extend(range(int(start_s), int(end_s) + 1))
+        else:
+            tasks.append(int(token))
+    return tasks
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1119,7 +1633,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["validate", "preflight", "impact", "status", "progress"],
+        choices=[
+            "validate",
+            "preflight",
+            "impact",
+            "status",
+            "progress",
+            "accept-gate",
+        ],
         default="validate",
     )
     parser.add_argument("paths", nargs="*")
@@ -1133,17 +1654,75 @@ def main(argv: list[str] | None = None) -> int:
         help="progress: fail instead of reminding when a tracker looks stale",
     )
     parser.add_argument(
+        "--reset-session",
+        action="store_true",
+        help="status: reset local .sdd/session.json baseline after /clear or task switch",
+    )
+    parser.add_argument("--plan", help="accept-gate: plan path")
+    parser.add_argument("--commit", help="accept-gate: claimed commit hash")
+    parser.add_argument("--handoff", help="accept-gate: active handoff path")
+    parser.add_argument(
+        "--archived-handoff",
+        help="accept-gate: prior handoff path expected under archive/",
+    )
+    parser.add_argument(
+        "--tasks",
+        default="",
+        help="accept-gate: comma-separated task numbers (e.g. 1,2)",
+    )
+    parser.add_argument(
+        "--status",
+        dest="phase_status",
+        default="DONE",
+        choices=["DONE", "SOFT_HOLD", "HARD_BLOCK", "INCOMPLETE"],
+        help="accept-gate: claimed PHASE RESULT status",
+    )
+    parser.add_argument(
+        "--files",
+        nargs="*",
+        default=(),
+        help="accept-gate: packed files allowlist",
+    )
+    parser.add_argument(
         "--root", type=Path, default=Path(__file__).resolve().parents[1]
     )
     args = parser.parse_args(argv)
     root = args.root.resolve()
 
     if args.command == "status":
-        state = repository_status(root)
+        state = repository_status(
+            root, reset_session=args.reset_session, record_session=True
+        )
         if args.json:
             print(json.dumps(state, sort_keys=True))
         else:
             _print_status(state)
+        return 0
+
+    if args.command == "accept-gate":
+        if not args.plan or not args.commit or not args.handoff:
+            parser.error("accept-gate requires --plan, --commit, and --handoff")
+        try:
+            task_nums = _parse_task_numbers(args.tasks)
+        except ValueError:
+            parser.error("--tasks must be comma-separated integers or ranges (e.g. 1,2)")
+        allowed_files = [*args.files, *args.paths]
+        gate_violations = accept_gate(
+            root,
+            plan_path=args.plan,
+            commit=args.commit,
+            handoff_path=args.handoff,
+            files=allowed_files,
+            tasks=task_nums,
+            phase_status=args.phase_status,
+            archived_handoff=args.archived_handoff,
+        )
+        for violation in gate_violations:
+            print(violation.format())
+        if gate_violations:
+            print(f"Accept-gate failed: {len(gate_violations)} violation(s).")
+            return 1
+        print("Accept-gate passed.")
         return 0
 
     if args.command == "progress":

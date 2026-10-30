@@ -87,14 +87,16 @@ is what makes the kit portable.
 
 | Command | Why it exists | How it is invoked |
 | --- | --- | --- |
-| `check_sdd_docs.py status` | A fresh session otherwise rediscovers the repo's state by reading it. Prints active plans with tracker progress, newest handoffs, uncommitted surface | Start of every session — by hand, or by a harness hook |
-| `check_sdd_docs.py validate` | Structural correctness of specs, plans, cross-links, archive state, and the registry | pre-commit, CI, and the `verify` workflow |
+| `check_sdd_docs.py status` | A fresh session otherwise rediscovers the repo's state by reading it. Prints active plans with tracker progress, newest handoffs, uncommitted surface, parked branches, always-loaded token footprint, active heavy MCP servers, and session task-switch/age advisories | Start of every session — by hand, or by a harness hook |
+| `check_sdd_docs.py validate` | Structural correctness of specs, plans, cross-links, archive state, optional owner `AGENTS.md` token budget, and the registry | pre-commit, CI, and the `verify` workflow |
+| `check_sdd_docs.py accept-gate` | Single-command mechanical artifact verification for [`super-looper.md`](docs/dev/workflows/super-looper.md) phases (commit, handoff baton, prior archive move, tracker status, verification log, and `files:` allowlist) | Super Looper conductor between phases |
 | `check_sdd_docs.py preflight <paths>` | Surfaces the contracts governing a path *before* you edit it, and writes the receipt that unblocks pre-edit gates | Before editing mapped code — by hand, or prompted by a denied edit |
 | `check_sdd_docs.py impact --base <ref>` | The merge gate: mapped paths changed without a `Contract impact:` acknowledgement | CI, on both PRs and direct pushes |
 | `check_sdd_docs.py progress` | Reminds you when code lands without touching an in-progress plan tracker | pre-commit (advisory; `--strict` makes it blocking) |
 | `sdd_contract_hook.py` | Claude adapter: turns a hook payload into a `preflight` call | Claude Code `PreToolUse` on edit tools |
 | `sdd_tripwire.py` | Reminds the agent to apply the escalation test when an edit lands on a surface that is expensive to unwind | Claude Code `PostToolUse`; `GUARDED` is yours to fill in |
 | `sdd_bypass_guard.py` | Refuses commands that disable the commit gates. Pure Python — the previous shell version needed `jq` and failed open without it, on exactly the machines where it mattered | Claude Code `PreToolUse` on Bash, or `python3 scripts/sdd_bypass_guard.py "<command>"` from any wrapper |
+| `sdd_subagent_guard.py` | Refuses untiered `general-purpose` subagent calls that omit an explicit `model` tier (`haiku` / `sonnet` / `opus`) and would otherwise inherit the top-tier model by default | Claude Code `PreToolUse` on `Agent\|Task`, or `python3 scripts/sdd_subagent_guard.py --type ... --model ...` |
 
 ### Layer 3 — the adapters
 

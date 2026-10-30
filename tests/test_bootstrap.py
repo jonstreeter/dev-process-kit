@@ -29,11 +29,13 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         "docs/dev/principles.md",
         "docs/dev/workflows/handhold.md",
         "docs/dev/workflows/super-looper.md",
+        "docs/dev/workflows/phase-worker.md",
         "docs/dev/harnesses/README.md",
         "docs/dev/adr/_TEMPLATE.md",
         "docs/dev/handoffs/_TEMPLATE.md",
         "scripts/check_sdd_docs.py",
         "scripts/sdd_bypass_guard.py",
+        "scripts/sdd_subagent_guard.py",
         ".claude/settings.json",
         ".kilocode/rules/sdd.md",
         ".roo/rules/sdd.md",
@@ -376,3 +378,15 @@ def test_pending_merges_are_reported(tmp_path: Path) -> None:
     installer = bootstrap.Installer(tmp_path, force=True, dry_run=False)
     installer.copy("template/AGENTS.md", "AGENTS.md")
     assert installer.pending_merges == ["AGENTS.md"]
+
+
+def test_max_agents_tokens_is_recorded_and_remembered(tmp_path: Path) -> None:
+    bootstrap.main([str(tmp_path), "--max-agents-tokens", "2500"])
+    stamp = json.loads((tmp_path / bootstrap.VERSION_STAMP).read_text(encoding="utf-8"))
+    assert stamp["max_agents_md_tokens"] == 2500
+    bootstrap.main([str(tmp_path), "--force"])
+    stamp_after = json.loads(
+        (tmp_path / bootstrap.VERSION_STAMP).read_text(encoding="utf-8")
+    )
+    assert stamp_after["max_agents_md_tokens"] == 2500
+

@@ -33,10 +33,18 @@ reconstruct the loop from an adapter.
 
 | Harness | Conductor | Phase worker |
 | --- | --- | --- |
-| Claude Code | this file, read in the main session | one subagent call per phase, fresh each time |
-| Codex | this file, read in the main session | one fresh sub-session per phase |
-| Kilo / Roo | this file, read in the main session | one fresh sub-session or subagent per phase |
+| Claude Code | this file, read in the main session | one subagent call per phase (`model: "sonnet"` by default), fresh each time |
+| Codex | this file, read in the main session | one fresh sub-session per phase (standard coding model tier) |
+| Kilo / Roo | this file, read in the main session | one fresh sub-session or subagent per phase (standard coding model tier) |
 | Anything else | this file | whatever spawns a *fresh* session per phase |
+
+**Model tier for phase workers:** Because the architectural reasoning was already
+resolved in the spec and plan and distilled into the `CONTEXT PACK`, spawn phase
+workers on the **Standard Worker (`worker` / `sonnet`)** capability tier by
+default — never as an untiered `general-purpose` subagent that silently inherits
+the top-tier reasoning model. Escalate a phase worker to the `deep` (`opus`)
+tier only when a remediation pass or complex algorithmic task explicitly requires
+it.
 
 The conductor is not special machinery. It is whatever session is reading this
 file: it holds the plan path, the next task numbers, and the last handoff, and
@@ -214,34 +222,49 @@ automated remediation attempt above, for a deterministic verification failure.
 ### Accept-gate
 
 Check the artifacts, then verify the proof independently. A worker's own log
-is a claim, not proof. The conductor re-runs only the packed `verify:` command
-and keeps only its exit code and, on failure, the output tail — never the
-worker transcript:
+is a claim, not proof. The conductor runs the single-command mechanical check:
+
+```
+python3 scripts/check_sdd_docs.py accept-gate \
+  --plan <plan> --commit <hash> --handoff <handoff> \
+  --tasks <tasks> --status <STATUS> --files <files...> \
+  [--archived-handoff <prior>]
+```
+
+and re-runs only the packed `verify:` command, keeping only its exit code and,
+on failure, the output tail — never the worker transcript:
 
 1. `PHASE RESULT` is present and well-formed.
-2. The claimed commit exists (`git log -1 --oneline <hash>`).
+2. The claimed commit exists (`accept-gate` checks `git rev-parse --verify`).
 3. The handoff exists under `docs/dev/handoffs/`, names that commit, and the
-   packed `handoff_archive:` baton is no longer in the active folder.
+   packed `handoff_archive:` baton is no longer in the active folder
+   (`accept-gate`).
 4. Tracker rows for `tasks:` match the claim (`✅` / `⛔` / `▶` for
-   `INCOMPLETE`).
+   `INCOMPLETE`) (`accept-gate`).
 5. **Out-of-band conductor verification.** On `DONE` or `SOFT_HOLD`: the
-   plan's verification log has a PASS line for the packed `verify:` command,
-   and the conductor itself runs that command against the claimed commit and
-   gets exit code 0. The worker's reported result is advisory.
+   plan's verification log has a PASS line for the packed `verify:` command
+   (`accept-gate`), and the conductor itself runs that command against the
+   claimed commit and gets exit code 0. The worker's reported result is advisory.
 6. The commit's changed paths
    (`git diff-tree --no-commit-id --name-only -r <hash>`) are all in `files:`,
    except the plan, `handoff_out`, and `handoff_archive:`, which are required
-   workflow artifacts. Any other path fails the gate even if it was already
-   dirty at startup.
+   workflow artifacts (`accept-gate`). Any other path fails the gate even if it
+   was already dirty at startup.
 7. On `DONE` or `SOFT_HOLD`: no unexplained uncommitted changes to packed
-   `files:`. Dirt outside `files:` is another session's state — reported, not
-   fatal. WIP dirt is allowed only with `INCOMPLETE` plus a WIP commit.
+   `files:` (`accept-gate`). Dirt outside `files:` is another session's state —
+   reported, not fatal. WIP dirt is allowed only with `INCOMPLETE` plus a WIP
+   commit.
 
 Any miss is treated as `INCOMPLETE`. Do not start the next phase.
 
 ## Phase-worker rules
 
-Append verbatim to every pack.
+Canonical standalone copy: [`phase-worker.md`](phase-worker.md). Append to every
+spawn prompt (or instruct the worker to read `docs/dev/workflows/phase-worker.md`).
+Never copy-paste these static rules into `## Next worker prompt` inside handoff
+files — handoff files store only the dynamic `CONTEXT PACK` plus a one-line
+pointer to `docs/dev/workflows/phase-worker.md` so workers do not burn output
+tokens regenerating 80 lines of boilerplate on every phase.
 
 ```
 You are the Super Looper phase worker. The CONTEXT PACK is the contract.
@@ -330,11 +353,13 @@ next: [next tasks or PLAN_COMPLETE]
 ## The handoff is the next prompt
 
 Written from [`../handoffs/_TEMPLATE.md`](../handoffs/_TEMPLATE.md), with one
-addition that makes the loop resumable across sessions and harnesses:
+addition that makes the loop resumable across sessions and harnesses without
+duplicating static boilerplate:
 
 ```
 ## Next worker prompt
-[the full CONTEXT PACK + phase-worker rules for the next spawn]
+Read `docs/dev/workflows/phase-worker.md` and execute this CONTEXT PACK:
+[the CONTEXT PACK for the next spawn — never the static phase-worker rules]
 ```
 
 Unfinished phase → that prompt is **this** phase with `resume: yes`. Finished →

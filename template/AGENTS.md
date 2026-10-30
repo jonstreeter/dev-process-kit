@@ -3,6 +3,9 @@
 Default instruction layer for every AI coding agent and every human in this
 repo. It is loaded constantly, so it holds only what is needed constantly:
 facts about this project, and the two rules that decide when to stop.
+Put domain reference prose, architecture notes, and CI policy in
+`docs/dev/project/` overlays so they are loaded on demand, not billed on every
+turn.
 
 Everything else is one hop away and listed at the bottom.
 
@@ -36,9 +39,20 @@ directly targets them:
 
 ## Working Rules
 
-- Prefer targeted reads over broad scans. Use `rg` and exact file paths.
-- Keep output concise. Summarize logs; do not paste raw command output.
-- For UI flow changes, prefer browser verification over reasoning alone.
+- Prefer targeted reads over broad scans. Use `rg` and exact file paths; never
+  spawn a subagent just to search or read files.
+- Keep output concise. Pass quiet/short-traceback flags (`-q`, `--tb=short`) to
+  test runners and summarize logs; do not paste raw command output.
+- When spawning a subagent, always specify a model tier explicitly: fast/cheap
+  (`haiku`) for scouting or mechanical checks, standard worker (`sonnet`) for
+  Super Looper phase workers and bounded coding, and deep reasoning (`opus`)
+  only for architecture, adversarial review synthesis, or hard-block diagnosis.
+- Start a fresh session (`/clear` or new chat) when switching tasks, after
+  parking a branch, or after writing a handoff — `check_sdd_docs.py status`
+  restores state without carrying prior task context.
+- For UI flow changes, prefer CLI test runners (e.g. Playwright CLI) over
+  reasoning alone; keep heavy interactive MCP servers (`browsermcp`) disabled
+  when not actively debugging UI.
 - Run the smallest relevant check first; broaden only when a change crosses
   component boundaries.
 

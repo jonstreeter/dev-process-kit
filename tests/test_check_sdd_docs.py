@@ -753,3 +753,205 @@ def test_status_does_not_list_the_handoffs_readme(tmp_path: Path) -> None:
     _write(tmp_path / "docs/dev/handoffs/_TEMPLATE.md", "# Handoff: <topic>\n")
     _write(tmp_path / "docs/dev/handoffs/2026-10-19-thing.md", "# Handoff: thing\n")
     assert check_sdd_docs._handoff_notes(tmp_path) == ["docs/dev/handoffs/2026-10-19-thing.md"]
+
+
+def test_status_includes_parked_branches_stashes_and_recent_commits(tmp_path: Path) -> None:
+    _git_fixture(tmp_path)
+    base_branch = _git(tmp_path, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if base_branch != "main":
+        _git(tmp_path, "branch", "-m", "main")
+    _git(tmp_path, "switch", "-c", "park/finished-slice", "main")
+    _write(tmp_path / "README.md", "parked change\n")
+    _git(tmp_path, "add", "README.md")
+    _git(tmp_path, "commit", "-m", "feat: parked slice")
+    _git(tmp_path, "switch", "main")
+    _write(tmp_path / "README.md", "stashed wip\n")
+    _git(tmp_path, "stash", "push", "-m", "wip")
+
+    state = check_sdd_docs.repository_status(tmp_path)
+    assert state["recent_commits"]
+    assert state["stash_count"] == 1
+    assert len(state["parked"]) == 1
+    assert state["parked"][0]["branch"] == "park/finished-slice"
+    assert state["parked"][0]["stale"] is False
+    assert state["parked"][0]["active_in_worktree"] is False
+    assert len(state["parked"][0]["commits"]) == 1
+
+
+def test_status_detects_context_footprint_and_heavy_mcp_servers(tmp_path: Path) -> None:
+    _write(tmp_path / "AGENTS.md", "x" * 16000)
+    _write(
+        tmp_path / ".mcp.json",
+        json.dumps(
+            {
+                "mcpServers": {
+                    "browsermcp": {"command": "npx", "args": ["@browsermcp/mcp"]},
+                    "disabled-browser": {"command": "npx", "disabled": True},
+                    "sqlite": {"command": "uvx", "args": ["mcp-server-sqlite"]},
+                }
+            }
+        ),
+    )
+    state = check_sdd_docs.repository_status(tmp_path)
+    assert state["context_footprint"]["agents_md_tokens"] == 4000
+    assert state["active_mcp_servers"] == ["browsermcp", "sqlite"]
+    assert state["heavy_mcp_servers"] == ["browsermcp"]
+
+
+def test_session_hygiene_detects_branch_switch_and_long_running_session(tmp_path: Path) -> None:
+    assert (
+        check_sdd_docs.check_session_hygiene(
+            tmp_path, "feat/one", ["docs/dev/plans/a.md"], record=True, now=1000.0
+        )
+        == []
+    )
+    # Same branch, 1 hour later: clean.
+    assert (
+        check_sdd_docs.check_session_hygiene(
+            tmp_path, "feat/one", ["docs/dev/plans/a.md"], record=True, now=4600.0
+        )
+        == []
+    )
+    # Same branch, 9 hours after start: flags >=8h session.
+    aged = check_sdd_docs.check_session_hygiene(
+        tmp_path, "feat/one", ["docs/dev/plans/a.md"], record=True, now=1000.0 + 9 * 3600
+    )
+    assert len(aged) == 1 and ">=8h" in aged[0]
+
+    # Switching branch emits task-switch advisory once and resets baseline.
+    switched = check_sdd_docs.check_session_hygiene(
+        tmp_path, "fix/two", ["docs/dev/plans/a.md"], record=True, now=50000.0
+    )
+    assert len(switched) == 1 and "feat/one -> fix/two" in switched[0]
+    assert (
+        check_sdd_docs.check_session_hygiene(
+            tmp_path, "fix/two", ["docs/dev/plans/a.md"], record=True, now=50100.0
+        )
+        == []
+    )
+
+
+def test_validate_enforces_owner_configured_agents_md_budget(tmp_path: Path) -> None:
+    _valid_pair(tmp_path)
+    _write(tmp_path / "AGENTS.md", "a" * 4000)  # ~1000 tokens
+    # Without owner limit in .dev-process-kit.json, no unauthoritative limit is applied.
+    assert check_sdd_docs.validate_repository(tmp_path) == []
+
+    _write(
+        tmp_path / ".dev-process-kit.json",
+        json.dumps({"source": "dev-process-kit", "max_agents_md_tokens": 500}),
+    )
+    codes = [v.code for v in check_sdd_docs.validate_repository(tmp_path)]
+    assert codes == ["agents-md-budget"]
+
+
+def test_accept_gate_passes_valid_phase_and_catches_violations(tmp_path: Path) -> None:
+    _git_fixture(tmp_path)
+    spec_rel = "docs/dev/specs/2026-08-09-example-design.md"
+    plan_rel = "docs/dev/plans/2026-08-09-example.md"
+    prior_handoff = "docs/dev/handoffs/2026-08-09-example-p0.md"
+    archived_prior = "docs/dev/handoffs/archive/2026-08/2026-08-09-example-p0.md"
+    handoff_rel = "docs/dev/handoffs/2026-08-09-example-p1.md"
+
+    _write(
+        tmp_path / spec_rel,
+        f"# Spec\n\n**Status:** Approved for implementation\n**Plan:** `{plan_rel}`\n",
+    )
+    _git(tmp_path, "add", spec_rel)
+    _git(tmp_path, "commit", "-m", "docs: approve spec")
+    _write(
+        tmp_path / plan_rel,
+        f"# Plan\n\n**Status:** In progress\n**Spec:** `{spec_rel}`\n\n"
+        "| # | Task | Files | Size | Status |\n"
+        "| --- | --- | --- | --- | --- |\n"
+        "| 1 | Slice 1 | `backend/example/item.py` | S | ✅ done |\n"
+        "| 2 | Slice 2 | `backend/example/other.py` | S | ☐ todo |\n\n"
+        "## Verification log\n\n- 2026-08-09: pytest -> PASS\n",
+    )
+    _write(tmp_path / "backend/example/item.py", "phase 1 implementation\n")
+    _write(tmp_path / archived_prior, "# Archived\n")
+    _write(
+        tmp_path / handoff_rel,
+        f"# Handoff\n\n**Plan:** `{plan_rel}`\n\n## Status\n\nPhase 1 complete.\n",
+    )
+    _git(
+        tmp_path,
+        "add",
+        plan_rel,
+        "backend/example/item.py",
+        archived_prior,
+        handoff_rel,
+    )
+    _git(tmp_path, "commit", "-m", "feat: phase 1")
+    commit_hash = _git(tmp_path, "rev-parse", "HEAD").stdout.strip()
+
+    assert (
+        check_sdd_docs.accept_gate(
+            tmp_path,
+            plan_path=plan_rel,
+            commit=commit_hash,
+            handoff_path=handoff_rel,
+            files=["backend/example/item.py"],
+            tasks=[1],
+            phase_status="DONE",
+            archived_handoff=archived_prior,
+        )
+        == []
+    )
+
+    # Task 2 is still todo -> tracker-status-mismatch
+    mismatch = check_sdd_docs.accept_gate(
+        tmp_path,
+        plan_path=plan_rel,
+        commit=commit_hash,
+        handoff_path=handoff_rel,
+        files=["backend/example/item.py"],
+        tasks=[2],
+        phase_status="DONE",
+        archived_handoff=archived_prior,
+    )
+    assert [v.code for v in mismatch] == ["tracker-status-mismatch"]
+
+    # Unauthorized file in commit -> unauthorized-phase-file
+    unauth = check_sdd_docs.accept_gate(
+        tmp_path,
+        plan_path=plan_rel,
+        commit=commit_hash,
+        handoff_path=handoff_rel,
+        files=["backend/example/other.py"],
+        tasks=[1],
+        phase_status="DONE",
+        archived_handoff=archived_prior,
+    )
+    assert "unauthorized-phase-file" in {v.code for v in unauth}
+
+    # Unarchived prior handoff still in active folder -> unarchived-prior-handoff
+    _write(tmp_path / prior_handoff, "# Leftover active baton\n")
+    unarchived = check_sdd_docs.accept_gate(
+        tmp_path,
+        plan_path=plan_rel,
+        commit=commit_hash,
+        handoff_path=handoff_rel,
+        files=["backend/example/item.py"],
+        tasks=[1],
+        phase_status="DONE",
+        archived_handoff=archived_prior,
+    )
+    assert "unarchived-prior-handoff" in {v.code for v in unarchived}
+    (tmp_path / prior_handoff).unlink()
+
+    # Dirty packed file after DONE -> uncommitted-phase-file
+    _write(tmp_path / "backend/example/item.py", "dirty after commit\n")
+    dirty = check_sdd_docs.accept_gate(
+        tmp_path,
+        plan_path=plan_rel,
+        commit=commit_hash,
+        handoff_path=handoff_rel,
+        files=["backend/example/item.py"],
+        tasks=[1],
+        phase_status="DONE",
+        archived_handoff=archived_prior,
+    )
+    assert [v.code for v in dirty] == ["uncommitted-phase-file"]
+
+

@@ -98,7 +98,7 @@ case-insensitive whole-message tokens:
 | `push` | Push (current branch or parked batch, as written), only if `push` was listed. |
 | `PR` | Open, mark ready, or merge the PR as written, only if `PR` was listed. |
 | `deploy` | Deploy as written, only if `deploy` was listed. Typing `deploy` is consent. |
-| `p` / `park` | **Park** the current task (see [Parking a finished task](#parking-a-finished-task)) and ask what to work on next. `park` may be listed even when `p` still works. |
+| `p` / `park` | **Park** the current task (see [Parking a finished task](#parking-a-finished-task)) and instruct starting a fresh session (`/clear` or new chat) for the next task. `park` may be listed even when `p` still works. |
 
 `d` is for **do**, not `n` — `n` reads as "no". Never offer `n`/`nn` in the
 block.
@@ -133,7 +133,7 @@ decides whether steps 2–3 apply at all. Tier 1 work starts at step 4.
 | 7 | Full verify | The complete `workflows/verify.md` loop | → 8 |
 | 8 | Push — or park | `push` (recommended): `git push`; open the PR as a draft while iterating, `PR` before merge. Whether the change needs a CI run is project policy, defined in the overlay. Not ready to merge? reply `park` and start the next task | → 9 |
 | 9 | Deploy | Only if this project deploys and the change ships: list `deploy` — typing it is consent (see the Deployment Reminder in `AGENTS.md`) | → 10 |
-| 10 | Archive | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python3 scripts/check_sdd_docs.py validate` green | done |
+| 10 | Archive | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python3 scripts/check_sdd_docs.py validate` green | done — start a fresh session (`/clear`) before the next task |
 
 When skipping 2–3, say out loud that you are skipping and which tier you judged
 it to be. A silent skip is how tier 3 work gets built as a patch.
@@ -189,7 +189,7 @@ When it returns:
 | 6 | Verify | Smallest relevant check green | → 7 |
 | 7 | Commit | `fix(<area>): <symptom>` — one bug per commit | → 8 |
 | 8 | Push, then deploy if it ships | Same rule as Track A steps 8–9 — `push` (recommended) or `park`; `deploy` only when listed; `PR` before merge | → 9 |
-| 9 | Close out | Debug scaffolding reverted, scratch files deleted | done |
+| 9 | Close out | Debug scaffolding reverted, scratch files deleted | done — start a fresh session (`/clear`) before the next task |
 
 Debug-only edits — extra logging, probes, temporary asserts — are not part of
 the fix. Revert them before step 7 or the worktree stops being trustworthy.
@@ -224,9 +224,20 @@ git branch -m park/<finished-task>    # explicit machine-readable parked state
 git switch -c fix/<next-thing> main   # use feat/<next-thing> for a feature
 ```
 
+Once parked, **do not start the next task in the same session.** Carrying a
+finished task's conversation history into the next task re-bills that context on
+every turn. After switching branches, set **Do next** to starting a fresh
+session (`/clear` or a new chat) and running
+`python3 scripts/check_sdd_docs.py status --reset-session`. Because `status`
+reads the `park/` namespace, active plans, and handoffs directly from disk, the
+new session resumes with zero state loss.
+
 The `park/` namespace *is* the parking lot — no list or doc to maintain. Do not
 infer parked state from every branch holding commits absent from `main`: that
 also describes active worktrees and squash-merged branches.
+`python3 scripts/check_sdd_docs.py status` inspects `worktree list`,
+`park/*` branches, `git log main..<parked-branch>`, and `git cherry main <parked-branch>`
+in a single call:
 
 ```
 git worktree list --porcelain
@@ -354,18 +365,16 @@ block and scope edits to non-overlapping files.
 
 ```
 python3 scripts/check_sdd_docs.py status
-git status --short
-git log --oneline -3
-git stash list
-git worktree list --porcelain
-git branch --list "park/*" --format="%(refname:short) %(upstream:track)"
 ```
 
-`status` gives the process position — active plans, tracker progress, newest
-handoff. The git commands give the worktree verdict. For each `park/` branch,
-inspect `git log --oneline main..<branch>` and `git cherry main <branch>`: empty
-log output or all `-` patch-equivalent output means stale cleanup, not parked
-work to push, and a branch shown by `git worktree list` is active, not parked.
-Fill the block from those, not from memory of the conversation.
+`status` gathers the process position and worktree state in a **single CLI call**
+(avoiding 6–8 separate git tool calls per turn): current branch, latest commit,
+active plans with tracker progress, newest handoffs, uncommitted paths, stash
+count, active worktrees, and `park/*` branches (already checked against
+`git worktree list`, `git log`, and `git cherry` for patch-equivalence). It also
+reports always-loaded instruction token footprint, active heavy MCP servers, and
+session task-switch or age advisories. Run individual `git` commands only when
+`status` shows something that needs closer inspection. Fill the block from
+`status`, never from memory of the conversation.
 
 > **Project extension:** if `docs/dev/project/workflows/handhold.md` exists, read it after this file. It adds project facts and never overrides this file.
