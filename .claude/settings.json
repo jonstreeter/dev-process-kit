@@ -1,0 +1,63 @@
+{
+  "$comment": "Adapter only. Every hook shells out to scripts/ so the rule it enforces is identical for other harnesses. See docs/dev/harnesses/claude.md. Safe to delete: pre-commit and CI enforce the same things later.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/check_sdd_docs.py\" status --root \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 15,
+            "statusMessage": "Loading SDD state..."
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/sdd_bypass_guard.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/sdd_subagent_guard.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/sdd_contract_hook.py\"",
+            "timeout": 15,
+            "statusMessage": "Checking contract preflight..."
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/sdd_tripwire.py\"",
+            "timeout": 10,
+            "statusMessage": "Checking SDD escalation tripwire..."
+          }
+        ]
+      }
+    ]
+  }
+}

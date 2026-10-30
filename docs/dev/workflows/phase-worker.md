@@ -104,4 +104,3 @@ next: [next tasks or PLAN_COMPLETE]
 ```
 
 > **Project extension:** if `docs/dev/project/workflows/phase-worker.md` exists, read it after this file. It adds project facts and never overrides this file.
-

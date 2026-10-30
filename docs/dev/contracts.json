@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domains": [
+    {
+      "id": "capability-scripts",
+      "summary": "Layer-2 harness-neutral CLI validator, preflight, status, accept-gate, and hook engines.",
+      "paths": [
+        "scripts/**"
+      ],
+      "authorities": [
+        {
+          "path": "docs/dev/adr/ADR-0001-three-layer-architecture.md",
+          "role": "contract"
+        }
+      ]
+    },
+    {
+      "id": "installer-and-adapters",
+      "summary": "Portable bootstrap installer and Layer-3 harness adapter templates.",
+      "paths": [
+        "bootstrap.py",
+        "bootstrap.ps1",
+        "template/**"
+      ],
+      "authorities": [
+        {
+          "path": "docs/dev/adr/ADR-0001-three-layer-architecture.md",
+          "role": "contract"
+        }
+      ]
+    }
+  ]
+}
