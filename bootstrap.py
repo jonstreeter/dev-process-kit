@@ -54,6 +54,9 @@ COPY: tuple[tuple[str, str], ...] = (
     ("template/.kilocode/rules/sdd.md", ".kilocode/rules/sdd.md"),
     ("template/.roo/rules/sdd.md", ".roo/rules/sdd.md"),
     ("template/.cursor/rules/sdd.mdc", ".cursor/rules/sdd.mdc"),
+    ("template/.claude/commands/are-we-done.md", ".claude/commands/are-we-done.md"),
+    ("template/.kilocode/command/are-we-done.md", ".kilocode/command/are-we-done.md"),
+    ("template/.kilo/command/are-we-done.md", ".kilo/command/are-we-done.md"),
 )
 
 # Whole directories copied file-by-file.

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.0 — session triage and archive readiness (are-we-done)
+
+### Added — session triage workflow (harness-agnostic)
+
+- **Session triage workflow (`docs/dev/workflows/are-we-done.md`).** Harness-neutral
+  workflow to assess whether a session's work is complete, verified, and ready
+  to archive or close, blocked by dirty git state or incomplete tasks, or
+  obsolete. Enforces assessment-only evaluation (no unprompted code edits) and
+  emits a standardized 5-point report with exact unblocking commands.
+- **Harness command adapters (`.claude/commands/`, `.kilo/command/`, `.kilocode/command/`).**
+  Shipped in `template/` and installed by `bootstrap.py` so projects can trigger
+  the workflow via `/are-we-done` or `are we done?` across Claude Code, Kilo
+  Code, and other harnesses.
+- **Updated `bootstrap.py` installer.** Automatically installs the command
+  adapters alongside existing rules and workflows on fresh bootstraps and updates.
+
 ## 1.2.0 — token and session hygiene, accept-gate, and dogfooding
 
 ### Added — token and session hygiene (harness-agnostic)

@@ -76,7 +76,7 @@ Add `--dry-run` to see what would change without writing anything.
 | `harnesses/` | The layering contract above, one adapter note per tool, and how to add a new one | Read when wiring a tool or when tempted to put a rule in a tool's config |
 | `design-system/` (only with `--with-ui`) | Universal UI/UX principles (vendored TypeUI), the motion catalog, and a curated design reference library | Read when building, restyling, or reviewing any UI/UX surface |
 | `reviewers/` | Adversarial review lenses (architecture, code, planning, simplification; GUI/UX and accessibility with `--with-ui`) | Adopted inline by any harness; spawned as subagents only if you explicitly ask |
-| `workflows/` | `plan-feature`, `review-prd`, `verify` — task recipes any tool can follow | Read directly, or wired as a slash command that *points* at the file |
+| `workflows/` | `are-we-done`, `plan-feature`, `review-prd`, `verify`, `handhold`, `super-looper` — task recipes any tool can follow | Read directly, or wired as a slash command that *points* at the file |
 | `specs/`, `plans/`, `adr/`, `handoffs/` | The durable artifacts, each with a `_TEMPLATE.md` that validates the moment it is copied | Copied by hand or by an agent; checked by `validate` |
 | `contracts.json` | Optional registry mapping durable code paths → the specs and ADRs that govern them | Queried by `preflight`; enforced by hooks, pre-commit, and CI |
 

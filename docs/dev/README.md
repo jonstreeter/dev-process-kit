@@ -16,8 +16,8 @@ docs/dev/
   design-system/         ← UI/UX principles & reference library (installed with --with-ui)
   harnesses/             ← one thin adapter per tool; the layering rules
   reviewers/             ← adversarial + specialist review lenses (architecture, code; UX and a11y with --with-ui)
-  workflows/             ← task workflows: handhold, plan-feature, review-prd,
-                           super-looper, verify
+  workflows/             ← task workflows: are-we-done, handhold, plan-feature,
+                           review-prd, super-looper, verify
   specs/                 ← design specs (dated), _TEMPLATE.md, archive/
   plans/                 ← implementation plans (dated), _TEMPLATE.md, archive/
   adr/                   ← architecture decision records, _TEMPLATE.md
