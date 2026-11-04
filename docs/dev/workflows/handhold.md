@@ -5,7 +5,7 @@
 > single next thing to do — including when to commit, push, park, deploy,
 > archive, and whether it is safe to start a second task. The user replies `d`
 > to do the recommended next step, or an action keyword (`commit`, `push`,
-> `PR`, `deploy`, `park`) when those are offered. Every harness activates it the
+> `PR`, `ship`, `deploy`, `park`) when those are offered. Every harness activates it the
 > same way: `AGENTS.md` carries the always-on instruction and each adapter
 > points back here.
 
@@ -57,7 +57,7 @@ Rules:
 - Give the literal command when one exists, not a description of it.
 - Keep it to those five lines, plus the **Parked** line when there is parked
   work. Anything longer belongs in the body of the response.
-- **Action keywords** are `commit`, `push`, `PR`, `deploy`, and `park`. List a
+- **Action keywords** are `commit`, `push`, `PR`, `ship`, `deploy`, and `park`. List a
   keyword on **Do next** only when that action is actually available now. Never
   list a no-op. When two or more apply, mark one `(recommended)` and join the
   rest with `· or` plus the keyword. `d` does the recommended one; a listed
@@ -98,6 +98,7 @@ case-insensitive whole-message tokens:
 | `push` | Push (current branch or parked batch, as written), only if `push` was listed. |
 | `PR` | Open, mark ready, or merge the PR as written, only if `PR` was listed. |
 | `deploy` | Deploy as written, only if `deploy` was listed. Typing `deploy` is consent. |
+| `ship` | Run the whole release chain in one go, only if `ship` was listed: push, open or mark the PR ready, run CI if project policy needs it, wait for checks, merge on green, then deploy if the change ships. Typing `ship` (or `d` while `ship` is recommended) is consent for every step, including CI cost and the deploy. Stop at the first red check, conflict, refused command, or step that needs a decision. |
 | `p` / `park` | **Park** the current task (see [Parking a finished task](#parking-a-finished-task)) and instruct starting a fresh session (`/clear` or new chat) for the next task. `park` may be listed even when `p` still works. |
 
 `d` is for **do**, not `n` — `n` reads as "no". Never offer `n`/`nn` in the
@@ -131,7 +132,7 @@ decides whether steps 2–3 apply at all. Tier 1 work starts at step 4.
 | 5 | Verify the slice | Smallest relevant check green (`workflows/verify.md`) | → 6 |
 | 6 | Commit the slice | `feat(<area>): …`; tick the task in the plan tracker | more tasks? → 4, else → 7 |
 | 7 | Full verify | The complete `workflows/verify.md` loop | → 8 |
-| 8 | Push — or park | `push` (recommended): `git push`; open the PR as a draft while iterating, `PR` before merge. Whether the change needs a CI run is project policy, defined in the overlay. Not ready to merge? reply `park` and start the next task | → 9 |
+| 8 | Push — or park | `push` (recommended): `git push`; open the PR as a draft while iterating, `PR` before merge. Once full verify is green, offer `ship` (recommended) to run steps 8–9 in one reply; the project overlay supplies the literal commands and CI rules. Whether the change needs a CI run is project policy, defined in the overlay. Not ready to merge? reply `park` and start the next task | → 9 |
 | 9 | Deploy | Only if this project deploys and the change ships: list `deploy` — typing it is consent (see the Deployment Reminder in `AGENTS.md`) | → 10 |
 | 10 | Archive | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python3 scripts/check_sdd_docs.py validate` green | done — start a fresh session (`/clear`) before the next task |
 

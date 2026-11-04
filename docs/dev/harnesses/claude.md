@@ -88,3 +88,10 @@ subagent for the next phase: reuse is the one thing the workflow forbids.
 and env vars. The bootstrap **merges** its hooks into an existing file rather
 than overwriting it, so re-running the bootstrap to pick up kit improvements
 does not destroy local configuration.
+
+In auto mode, the permission classifier may refuse PR, merge and deploy commands
+even after the user replies `ship`. To let the handhold `ship` chain run unattended,
+the owner adds an `autoMode.allow` rule to `.claude/settings.local.json` saying that
+a `ship` reply approves push, PR label/ready, `gh pr checks --watch`, merge on green
+checks, and the project's deploy command. The agent cannot write that file itself.
+Other harnesses use their own auto-approve settings for the same commands.
