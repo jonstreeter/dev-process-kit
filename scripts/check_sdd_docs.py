@@ -1185,7 +1185,7 @@ def check_session_hygiene(
             started_at = timestamp
         elif plans_switched:
             advisories.append(
-                f"Active plan changed ({', '.join(str(p) for p in old_plans)} -> "
+                f"Active plan changed ({', '.join(str(p) for p in old_plans or [])} -> "
                 f"{', '.join(current_plans)}). Start a fresh session (/clear) to shed prior context."
             )
             started_at = timestamp
@@ -1280,7 +1280,7 @@ def repository_status(
     footprint = _context_footprint(root)
     mcp_servers, heavy_mcp = _active_mcp_servers(root)
     in_progress = [
-        plan["path"] for plan in active_plans if plan["status"] == "In progress"
+        str(plan["path"]) for plan in active_plans if plan["status"] == "In progress"
     ]
     advisories = check_session_hygiene(
         root,
