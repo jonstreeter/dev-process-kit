@@ -232,6 +232,8 @@ while required work remains:
             continue
         HARD_BLOCK (verification failed after remediation) -> report and halt
     gate pass on DONE | SOFT_HOLD -> one status line; last_handoff <- result.handoff
+    if auto_advance:
+        check can-auto-advance; if HALT -> prompt operator and halt loop
 closeout
 ```
 
@@ -255,6 +257,28 @@ When an owner ceiling is reached:
 2. Status is reported as `SOFT_HOLD (owner ceiling reached: <ceiling>)`.
 3. The baton written by the last completed phase remains active under `docs/dev/handoffs/`,
    ready for the next session to resume cleanly.
+
+### Auto-advance mode
+
+When auto-advance is enabled (e.g. via conductor configuration or user prompt "run autonomous" / "auto-advance"), the conductor executes consecutive phases without pausing for human interaction between successful steps, while guaranteeing deterministic stops upon unexpected anomalies or risk boundaries.
+
+To decide safely whether to spawn the next worker immediately, the conductor evaluates the completed phase using Layer 2 CLI validation:
+
+```bash
+python3 scripts/check_sdd_docs.py can-auto-advance [--plan <path>] [--commit <hash>] [--handoff <path>]
+```
+
+`can-auto-advance` enforces six non-negotiable safety conditions:
+1. **Clean Worktree:** No uncommitted or dirty files outside git.
+2. **Phase Completion Status:** The phase worker baton explicitly reports `PHASE RESULT: PASS` or `DONE`.
+3. **Actionable Verification:** A concrete, non-vague test command was provided in `Verify:` (e.g., rejecting placeholder tokens like `todo`, `none`, or `manual`).
+4. **Clean Escalation Tripwires:** `Escalation Tripwires:` is declared `NONE`.
+5. **Contract Safety:** Changes in the phase commit do not violate mapped contract domains or alter Tier 3 durable contract authorities in `docs/dev/contracts.json` without explicit approval.
+6. **SDD Doc Validation:** Repository documentation integrity and status rules pass (`validate` returns code 0).
+
+**Progression Logic:**
+- If all checks pass (`AUTO_ADVANCE: OK`, exit code 0): The conductor packs the next remaining tracker phase and spawns the next worker immediately.
+- If any check fails (`HALT: <reason>`, exit code 1): Automated progression halts immediately. The conductor prints the blocker reason and prompts the human operator.
 
 ### Accept-gate
 

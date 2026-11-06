@@ -2287,6 +2287,281 @@ def audit_loop(
     )
 
 
+@dataclass
+class AutoAdvanceResult:
+    ok: bool
+    reasons: list[str] = field(default_factory=list)
+    plan: str | None = None
+    handoff: str | None = None
+    commit: str | None = None
+
+    def exit_code(self) -> int:
+        return 0 if self.ok else 1
+
+    def format_text(self) -> str:
+        if self.ok:
+            return "AUTO_ADVANCE: OK"
+        if not self.reasons:
+            return "HALT: Unknown reason"
+        lines = [f"HALT: {self.reasons[0]}"]
+        for reason in self.reasons[1:]:
+            lines.append(f"  - {reason}")
+        return "\n".join(lines)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": "OK" if self.ok else "HALT",
+            "auto_advance": self.ok,
+            "reasons": self.reasons,
+            "plan": self.plan,
+            "handoff": self.handoff,
+            "commit": self.commit,
+            "exit_code": self.exit_code(),
+        }
+
+
+def can_auto_advance(
+    root: Path,
+    plan_path: str | Path | None = None,
+    commit: str | None = None,
+    handoff_path: str | Path | None = None,
+) -> AutoAdvanceResult:
+    """Evaluate whether the phase meets all criteria for automated progression."""
+    root = root.resolve()
+    reasons: list[str] = []
+
+    # 1. Clean worktree check
+    try:
+        dirty_lines = [
+            line[3:].strip()
+            for line in _git(root, "status", "--porcelain").splitlines()
+            if len(line) >= 3 and line[3:].strip()
+        ]
+        if dirty_lines:
+            reasons.append(
+                f"Worktree is dirty: {len(dirty_lines)} uncommitted file(s) ({', '.join(dirty_lines[:3])}{'...' if len(dirty_lines) > 3 else ''})."
+            )
+    except Exception as exc:
+        reasons.append(f"Git status check failed: {exc}")
+
+    # 2. Plan resolution
+    plan_file: Path | None = None
+    if plan_path:
+        cand = root / _normalize_candidate(root, plan_path)
+        if cand.is_file():
+            plan_file = cand
+        else:
+            reasons.append(f"Specified plan file not found: {plan_path}.")
+    else:
+        active_plans = []
+        for p in _markdown_files(root, "plans"):
+            if "/archive/" in _relative(p, root):
+                continue
+            _, p_status = _validate_status(root, p, PLAN_STATUSES)
+            if p_status == "In progress":
+                active_plans.append(p)
+        if active_plans:
+            plan_file = sorted(active_plans, key=lambda p: (p.name, p.stat().st_mtime))[-1]
+        else:
+            all_plans = [
+                p
+                for p in _markdown_files(root, "plans")
+                if "/archive/" not in _relative(p, root)
+                and p.name not in {"_TEMPLATE.md", "README.md"}
+            ]
+            if all_plans:
+                plan_file = sorted(all_plans, key=lambda p: (p.name, p.stat().st_mtime))[-1]
+            else:
+                reasons.append("No active plan found under docs/dev/plans/.")
+
+    # 3. Handoff resolution
+    handoff_file: Path | None = None
+    if handoff_path:
+        cand = root / _normalize_candidate(root, handoff_path)
+        if cand.is_file():
+            handoff_file = cand
+        else:
+            reasons.append(f"Specified handoff file not found: {handoff_path}.")
+    else:
+        handoff_dir = root / "docs" / "dev" / "handoffs"
+        if handoff_dir.is_dir():
+            handoffs = [
+                p
+                for p in handoff_dir.glob("*.md")
+                if p.name not in {"_TEMPLATE.md", "README.md"}
+                and not p.name.startswith(".")
+                and "/archive/" not in _relative(p, root)
+            ]
+            if handoffs:
+                handoff_file = sorted(handoffs, key=lambda p: (p.name, p.stat().st_mtime))[-1]
+            else:
+                reasons.append("No active handoff found under docs/dev/handoffs/.")
+        else:
+            reasons.append("No active handoff found under docs/dev/handoffs/.")
+
+    # 4. Baton validation (phase_result, verify, escalation_tripwires)
+    fields: dict[str, str] = {}
+    if handoff_file and handoff_file.is_file():
+        handoff_text = handoff_file.read_text(encoding="utf-8-sig")
+        fields = _parse_baton_fields(handoff_text)
+
+        phase_result = fields.get("phase_result")
+        if not phase_result:
+            reasons.append("Missing `PHASE RESULT:` status in phase baton.")
+        else:
+            pr_clean = phase_result.strip().upper()
+            if pr_clean not in {"PASS", "DONE"}:
+                reasons.append(
+                    f"Phase result is {phase_result.strip()} (expected PASS or DONE)."
+                )
+
+        verify = fields.get("verify")
+        if not verify:
+            reasons.append("Missing `Verify:` command in phase baton.")
+        else:
+            v_clean = verify.strip().strip("<>\"'").lower()
+            vague_tokens = {
+                "none",
+                "n/a",
+                "na",
+                "todo",
+                "tbd",
+                "unknown",
+                "pass",
+                "passed",
+                "true",
+                "manual",
+                "no verification",
+                "none provided",
+                "concrete command",
+                "command",
+            }
+            if (
+                not v_clean
+                or v_clean in vague_tokens
+                or (verify.strip().startswith("<") and verify.strip().endswith(">"))
+            ):
+                reasons.append(
+                    f"Vague or non-actionable `Verify:` command: {verify.strip()!r}."
+                )
+
+        tripwires = fields.get("escalation_tripwires")
+        if not tripwires:
+            reasons.append(
+                "Missing `Escalation Tripwires:` in phase baton (expected NONE)."
+            )
+        else:
+            t_clean = tripwires.strip().upper()
+            if t_clean not in {"NONE", "NONE.", "N/A", "NO", "FALSE", "CLEAN", ""}:
+                reasons.append(f"Escalation tripwire fired: {tripwires.strip()}.")
+
+    # 5. Commit resolution & contract safety
+    resolved_commit = ""
+    if commit:
+        try:
+            resolved_commit = _git(root, "rev-parse", "--verify", f"{commit}^{{commit}}").strip()
+        except Exception:
+            pass
+    elif fields.get("commit"):
+        baton_commit = fields["commit"]
+        if (
+            not (baton_commit.startswith("<") and baton_commit.endswith(">"))
+            and baton_commit.lower() not in {"none", "n/a", ""}
+        ):
+            try:
+                resolved_commit = _git(
+                    root, "rev-parse", "--verify", f"{baton_commit}^{{commit}}"
+                ).strip()
+            except Exception:
+                pass
+    if not resolved_commit:
+        try:
+            resolved_commit = _git(root, "rev-parse", "--verify", "HEAD^{commit}").strip()
+        except Exception:
+            pass
+
+    if not resolved_commit:
+        reasons.append(f"Cannot resolve git commit ({commit or 'HEAD'}).")
+    else:
+        try:
+            changed_paths = [
+                line.strip()
+                for line in _git(
+                    root,
+                    "diff-tree",
+                    "--no-commit-id",
+                    "--name-only",
+                    "-r",
+                    resolved_commit,
+                ).splitlines()
+                if line.strip()
+            ]
+        except Exception as exc:
+            changed_paths = []
+            reasons.append(f"Failed to inspect commit {resolved_commit[:7]}: {exc}")
+
+        try:
+            registry, registry_violations = load_contract_registry(root)
+        except Exception as exc:
+            registry, registry_violations = None, [
+                Violation(
+                    "docs/dev/contracts.json",
+                    1,
+                    "invalid-contracts-registry",
+                    str(exc),
+                )
+            ]
+
+        if registry_violations:
+            reasons.append(
+                f"Contract registry is invalid: {'; '.join(v.format() for v in registry_violations)}."
+            )
+        elif registry:
+            contract_authorities: dict[str, str] = {}
+            for domain in registry.get("domains", []):
+                for auth in domain.get("authorities", []):
+                    contract_authorities[auth.get("path")] = auth.get(
+                        "role", "contract"
+                    )
+
+            for changed in changed_paths:
+                if changed == "docs/dev/contracts.json":
+                    reasons.append(
+                        f"Contract registry docs/dev/contracts.json modified in commit {resolved_commit[:7]}; requires human review."
+                    )
+                elif changed in contract_authorities:
+                    role = contract_authorities[changed]
+                    reasons.append(
+                        f"Tier 3 contract authority {changed} ({role}) modified in commit {resolved_commit[:7]}; requires human review."
+                    )
+
+            try:
+                domains = preflight_paths(root, changed_paths)
+                outstanding = outstanding_authorities(root, domains)
+                if outstanding:
+                    reasons.append(
+                        f"Unsurfaced contract authorities: {', '.join(outstanding)}. Run preflight before advancing."
+                    )
+            except ContractRegistryError as exc:
+                reasons.append(f"Contract preflight error: {exc}")
+
+    # 6. SDD documentation validation
+    sdd_violations = validate_repository(root)
+    if sdd_violations:
+        reasons.append(
+            f"SDD documentation validation failed: {len(sdd_violations)} violation(s)."
+        )
+
+    ok = len(reasons) == 0
+    return AutoAdvanceResult(
+        ok=ok,
+        reasons=reasons,
+        plan=_relative_or_str(plan_file, root) if plan_file else None,
+        handoff=_relative_or_str(handoff_file, root) if handoff_file else None,
+        commit=resolved_commit or commit,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -2303,6 +2578,7 @@ def main(argv: list[str] | None = None) -> int:
             "accept-gate",
             "record-friction",
             "audit-loop",
+            "can-auto-advance",
         ],
         default="validate",
     )
@@ -2407,6 +2683,29 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(report.format_text())
         return report.exit_code()
+
+    if args.command == "can-auto-advance":
+        plan_arg = args.plan or (
+            args.paths[0] if args.paths and "plans" in args.paths[0] else None
+        )
+        handoff_arg = args.handoff or (
+            args.paths[0] if args.paths and "handoffs" in args.paths[0] else None
+        )
+        try:
+            result = can_auto_advance(
+                root,
+                plan_path=plan_arg,
+                commit=args.commit,
+                handoff_path=handoff_arg,
+            )
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(result.to_dict(), indent=2))
+        else:
+            print(result.format_text())
+        return result.exit_code()
 
     if args.command == "status":
         state = repository_status(

@@ -1476,3 +1476,262 @@ Escalation Tripwires: NONE
     assert data["tasks"] == [2]
     assert data["verify"] == "pytest tests/test_2.py -q"
     assert "2026-11-05-phase-2.md" in data["target"]
+
+
+def _setup_can_auto_advance_repo(tmp_path: Path) -> Path:
+    _valid_pair(tmp_path)
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Test")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "init")
+
+    handoff_dir = tmp_path / "docs" / "dev" / "handoffs"
+    handoff_dir.mkdir(parents=True, exist_ok=True)
+    handoff_file = handoff_dir / "2026-08-24-example.md"
+    handoff_file.write_text(
+        """# Handoff: example
+
+**Date:** 2026-08-24
+**Plan:** `docs/dev/plans/2026-08-09-example.md`
+
+## Status
+
+Mid-flight.
+
+PHASE RESULT: PASS
+Tasks: [1]
+Verify: pytest tests/test_foo.py -q
+MSW Audit: PASS
+Escalation Tripwires: NONE
+Commit: <hash>
+""",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "add handoff")
+    return handoff_file
+
+
+def test_can_auto_advance_succeeds_on_clean_verified_phase(tmp_path: Path):
+    _setup_can_auto_advance_repo(tmp_path)
+
+    result = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result.ok is True
+    assert result.exit_code() == 0
+    assert result.format_text() == "AUTO_ADVANCE: OK"
+
+    # Test CLI invocation
+    cli_result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "can-auto-advance",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert cli_result.returncode == 0
+    assert "AUTO_ADVANCE: OK" in cli_result.stdout
+
+    # Test CLI --json output
+    cli_json = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "can-auto-advance",
+            "--json",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert cli_json.returncode == 0
+    data = json.loads(cli_json.stdout)
+    assert data["status"] == "OK"
+    assert data["auto_advance"] is True
+    assert data["reasons"] == []
+
+
+def test_can_auto_advance_blocks_on_dirty_worktree(tmp_path: Path):
+    _setup_can_auto_advance_repo(tmp_path)
+
+    # Introduce uncommitted dirty file
+    (tmp_path / "dirty.txt").write_text("uncommitted changes\n", encoding="utf-8")
+
+    result = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result.ok is False
+    assert result.exit_code() == 1
+    assert any("Worktree is dirty" in r for r in result.reasons)
+
+    cli_result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "can-auto-advance",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert cli_result.returncode == 1
+    assert "HALT: Worktree is dirty" in cli_result.stdout
+
+
+def test_can_auto_advance_blocks_when_tripwire_fired(tmp_path: Path):
+    handoff_file = _setup_can_auto_advance_repo(tmp_path)
+    handoff_file.write_text(
+        """# Handoff: example
+
+**Date:** 2026-08-24
+**Plan:** `docs/dev/plans/2026-08-09-example.md`
+
+PHASE RESULT: PASS
+Tasks: [1]
+Verify: pytest tests/test_foo.py -q
+MSW Audit: PASS
+Escalation Tripwires: FIRED: root cause in different subsystem
+""",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "update tripwire")
+
+    result = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result.ok is False
+    assert result.exit_code() == 1
+    assert any("Escalation tripwire fired" in r for r in result.reasons)
+
+    cli_result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "can-auto-advance",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert cli_result.returncode == 1
+    assert "HALT: Escalation tripwire fired" in cli_result.stdout
+
+
+def test_can_auto_advance_blocks_when_baton_status_is_hard_block_or_incomplete(tmp_path: Path):
+    handoff_file = _setup_can_auto_advance_repo(tmp_path)
+
+    # Test HARD_BLOCK
+    handoff_file.write_text(
+        """# Handoff: example
+
+**Date:** 2026-08-24
+**Plan:** `docs/dev/plans/2026-08-09-example.md`
+
+PHASE RESULT: HARD_BLOCK
+Tasks: [1]
+Verify: pytest tests/test_foo.py -q
+MSW Audit: PASS
+Escalation Tripwires: NONE
+""",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "hard block")
+
+    result = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result.ok is False
+    assert any("Phase result is HARD_BLOCK" in r for r in result.reasons)
+
+    # Test INCOMPLETE
+    handoff_file.write_text(
+        """# Handoff: example
+
+**Date:** 2026-08-24
+**Plan:** `docs/dev/plans/2026-08-09-example.md`
+
+PHASE RESULT: INCOMPLETE
+Tasks: [1]
+Verify: pytest tests/test_foo.py -q
+MSW Audit: PASS
+Escalation Tripwires: NONE
+""",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "incomplete")
+
+    result2 = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result2.ok is False
+    assert any("Phase result is INCOMPLETE" in r for r in result2.reasons)
+
+
+def test_can_auto_advance_blocks_on_missing_or_vague_verify_command(tmp_path: Path):
+    handoff_file = _setup_can_auto_advance_repo(tmp_path)
+
+    # Missing Verify command
+    handoff_file.write_text(
+        """# Handoff: example
+
+**Date:** 2026-08-24
+**Plan:** `docs/dev/plans/2026-08-09-example.md`
+
+PHASE RESULT: PASS
+Tasks: [1]
+MSW Audit: PASS
+Escalation Tripwires: NONE
+""",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "missing verify")
+
+    result = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result.ok is False
+    assert any("Missing `Verify:` command" in r for r in result.reasons)
+
+    # Vague Verify command
+    handoff_file.write_text(
+        """# Handoff: example
+
+**Date:** 2026-08-24
+**Plan:** `docs/dev/plans/2026-08-09-example.md`
+
+PHASE RESULT: PASS
+Tasks: [1]
+Verify: todo
+MSW Audit: PASS
+Escalation Tripwires: NONE
+""",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "vague verify")
+
+    result2 = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result2.ok is False
+    assert any("Vague or non-actionable `Verify:` command" in r for r in result2.reasons)
+
+
+def test_can_auto_advance_blocks_on_contract_authority_change(tmp_path: Path):
+    _setup_can_auto_advance_repo(tmp_path)
+    _registry(tmp_path)
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "add registry")
+
+    # Modifying contracts.json in a phase commit requires human review
+    contracts_file = tmp_path / "docs/dev/contracts.json"
+    contracts_file.write_text(contracts_file.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "modify contracts registry")
+
+    result = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result.ok is False
+    assert any("Contract registry docs/dev/contracts.json modified" in r for r in result.reasons)
