@@ -147,6 +147,24 @@ restore, or include it. If a phase discovers that acceptance requires a path
 outside its allowlist, it returns `HARD_BLOCK`; only the conductor may repack
 with wider ownership.
 
+### Context-pack sufficiency checklist
+
+Before spawning a phase worker, the conductor must verify the pack against this
+checklist to prevent worker stalling, context starvation, or unguided exploration:
+
+- **Authority Sufficiency:** Mapped contracts and refines paths from
+  `python3 scripts/check_sdd_docs.py preflight <files>` are included in
+  `authorities:`. The worker must not be left to discover governing contracts
+  by scanning the repository.
+- **File Scope Precision:** `files:` explicitly lists both implementation and
+  test targets. No target path is implied or left ambiguous.
+- **Deterministic Verification:** `verify:` contains a concrete, bounded test
+  or command (e.g. `pytest tests/test_foo.py -k bar` or a specific CLI
+  invocation instead of vague instructions or broad whole-repo test suites).
+- **No Context Starvation:** `excerpts:` contains the exact API signatures,
+  interface types, or contract expectations needed to complete the phase so the
+  worker does not need to search files broadly or ask the human.
+
 ### AGENTS.md once
 
 The conductor reads `AGENTS.md` at startup and does not reopen it. Each pack's
@@ -197,6 +215,7 @@ Otherwise rebuild from the tracker, spec excerpts, current HEAD, and the
 state <- {plan, next_tasks, last_handoff, deferred}
 while required work remains:
     coverage-gate the packed files; HARD_BLOCK if a layer has no proof row
+    verify context-pack sufficiency checklist; HARD_BLOCK if starved or ambiguous
     pack <- copy Next worker prompt if fresh, else rebuild
     mark packed tasks in progress; plan Status = In progress
     remediations <- 0
@@ -275,6 +294,34 @@ on failure, the output tail — never the worker transcript:
 
 Any miss is treated as `INCOMPLETE`. Do not start the next phase.
 
+### Baton telemetry and loop auditing
+
+Phase workers emit standardized failure and execution telemetry in their `PHASE RESULT` baton:
+
+- `Tasks: [...]` — Array of tracker tasks addressed in this phase.
+- `Verify: <concrete command>` — The exact bounded verification command executed by the worker.
+- `MSW Audit: <details or PASS>` — Confirmation that unneeded code or extra claims were pruned per the MSW invariant audit.
+- `Escalation Tripwires: NONE | FIRED: <trigger>` — Explicit declaration of whether any architectural escalation trigger was encountered.
+- Optional `Telemetry: ToolCalls: <N> | Starvation: NONE | <note>` — Execution metrics including tool invocation count, search loop indicators, or missing context notes.
+
+In conversational responses and subagent batons, the worker reports:
+
+```markdown
+PHASE RESULT: PASS
+Tasks: [numbers]
+Verify: <concrete command>
+MSW Audit: <details or PASS>
+Escalation Tripwires: NONE | FIRED: <trigger>
+Telemetry: ToolCalls: <N> | Starvation: NONE | <note>
+Commit: <hash or none>
+Handoff: <path>
+```
+
+These telemetry fields provide the conductor and audit tooling (`check_sdd_docs.py audit-loop`) with structured visibility to diagnose bottlenecks and prevent compounding failures:
+- **Detect Context Starvation:** If a worker logs high tool call counts spent on broad repository searches or notes missing context in `Telemetry:`, the conductor identifies that the context pack was starved (e.g., omitted API signatures, unmapped authority contracts, or vague acceptance criteria). The conductor corrects the pack before spawning subsequent workers.
+- **Isolate Escalations Immediately:** When `Escalation Tripwires: FIRED: <trigger>` appears, the conductor immediately halts the loop and surfaces the architectural decision to the operator without requiring human inspection of extensive worker transcripts.
+- **Audit Verification Integrity:** The conductor checks `Verify:` to ensure the worker executed a concrete, bounded command matching the plan before running its out-of-band verification.
+
 ## Phase-worker rules
 
 Canonical standalone copy: [`phase-worker.md`](phase-worker.md). Append to every
@@ -338,6 +385,12 @@ labeled stopgap / patch anyway - then stop.
 - Remediation: if the pack says remediation: yes, fix only the attached
   verification failure. Do not widen files:. Commit the fix as
   fix(scope): resolve verification failure.
+- MSW invariant audit: before committing and writing the baton, audit the git
+  diff and verification output against the pack's acceptance criteria:
+  - Is any required behavior still unmet or unproven? Remediate within files:
+    or return HARD_BLOCK if out of phase scope.
+  - Was any work added whose deletion would NOT leave acceptance unmet or
+    unproven? Delete it. Do not polish, refactor, or optimize unprompted.
 - Stopping mid-phase: WIP-commit, write a handoff whose Next worker prompt is
   THIS phase with resume: yes, return INCOMPLETE or HARD_BLOCK. The next worker
   continues; it does not restart.
@@ -352,13 +405,16 @@ labeled stopgap / patch anyway - then stop.
 
 Return exactly:
 
-PHASE RESULT
+PHASE RESULT: DONE | SOFT_HOLD | HARD_BLOCK | INCOMPLETE
 plan: [path]
 phase: [name]
 tasks: [numbers]
-status: DONE | SOFT_HOLD | HARD_BLOCK | INCOMPLETE
 commit: [hash or none]
 handoff: [path]
+verify: <concrete command>
+msw_audit: <details or PASS>
+escalation_tripwires: NONE | FIRED: <trigger>
+telemetry: ToolCalls: <N> | Starvation: NONE | <note>
 deferred:
 - [item or none]
 hard_block:
