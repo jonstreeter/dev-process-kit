@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -1817,6 +1817,476 @@ def _parse_task_numbers(raw: str) -> list[int]:
     return tasks
 
 
+@dataclass
+class LoopAuditReport:
+    target: str
+    target_type: str  # "handoff" or "transcript"
+    status: str  # "HEALTHY" or "BOTTLENECKS DETECTED"
+    phase_result: str | None = None
+    tasks: list[int] = field(default_factory=list)
+    verify: str | None = None
+    msw_audit: str | None = None
+    escalation_tripwires: str | None = None
+    telemetry: str | None = None
+    tool_calls: int | None = None
+    search_ops: int | None = None
+    bottlenecks: list[str] = field(default_factory=list)
+    recommendations: list[str] = field(default_factory=list)
+    hard_block: bool = False
+    tripwire_fired: bool = False
+
+    def exit_code(self) -> int:
+        return 1 if (self.hard_block or self.tripwire_fired) else 0
+
+    def format_text(self) -> str:
+        lines = [
+            f"=== SDD Loop Audit: {self.target} ===",
+            f"Status: {self.status}",
+            f"Target Type: {self.target_type}",
+            "",
+            "Baton Telemetry:",
+            f"  - Phase Result: {self.phase_result or '(not reported)'}",
+            f"  - Tasks: {self.tasks if self.tasks else '(none)'}",
+            f"  - Verify: {self.verify or '(missing)'}",
+            f"  - MSW Audit: {self.msw_audit or '(none)'}",
+            f"  - Escalation Tripwires: {self.escalation_tripwires or 'NONE'}",
+            f"  - Telemetry: {self.telemetry or '(none)'}",
+        ]
+        if self.tool_calls is not None or self.search_ops is not None:
+            lines.extend(
+                [
+                    "",
+                    "Transcript Metrics:",
+                    f"  - Total Tool Calls: {self.tool_calls if self.tool_calls is not None else 0}",
+                    f"  - Search / Grep Operations: {self.search_ops if self.search_ops is not None else 0}",
+                ]
+            )
+
+        if self.status == "HEALTHY":
+            lines.extend(
+                [
+                    "",
+                    "No bottlenecks detected. Phase execution conforms to Super Looper standards.",
+                ]
+            )
+        else:
+            if self.bottlenecks:
+                lines.extend(
+                    [
+                        "",
+                        "Identified Bottlenecks & Warnings:",
+                    ]
+                )
+                for idx, b in enumerate(self.bottlenecks, 1):
+                    lines.append(f"  {idx}. {b}")
+            if self.recommendations:
+                lines.extend(
+                    [
+                        "",
+                        "Actionable Recommendations:",
+                    ]
+                )
+                for idx, r in enumerate(self.recommendations, 1):
+                    lines.append(f"  {idx}. {r}")
+        return "\n".join(lines)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "target": self.target,
+            "target_type": self.target_type,
+            "status": self.status,
+            "phase_result": self.phase_result,
+            "tasks": self.tasks,
+            "verify": self.verify,
+            "msw_audit": self.msw_audit,
+            "escalation_tripwires": self.escalation_tripwires,
+            "telemetry": self.telemetry,
+            "tool_calls": self.tool_calls,
+            "search_ops": self.search_ops,
+            "bottlenecks": list(self.bottlenecks),
+            "recommendations": list(self.recommendations),
+            "hard_block": self.hard_block,
+            "tripwire_fired": self.tripwire_fired,
+            "exit_code": self.exit_code(),
+        }
+
+
+def _parse_baton_fields(text: str) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    patterns = {
+        "phase_result": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?PHASE RESULT(?:\*\*)?:\s*([^\r\n]+)",
+        "tasks": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Tasks?(?:\*\*)?:\s*([^\r\n]+)",
+        "verify": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Verify(?:\*\*)?:\s*([^\r\n]+)",
+        "msw_audit": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?MSW Audit(?:\*\*)?:\s*([^\r\n]+)",
+        "escalation_tripwires": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Escalation Tripwires?(?:\*\*)?:\s*([^\r\n]+)",
+        "telemetry": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Telemetry(?:\*\*)?:\s*([^\r\n]+)",
+        "starvation": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Starvation(?:\*\*)?:\s*([^\r\n]+)",
+        "commit": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Commit(?:\*\*)?:\s*([^\r\n]+)",
+        "handoff": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Handoff(?:\*\*)?:\s*([^\r\n]+)",
+    }
+    for field_name, pat in patterns.items():
+        match = re.search(pat, text, re.IGNORECASE)
+        if match:
+            val = match.group(1).strip()
+            val = val.strip("*_`")
+            fields[field_name] = val
+
+    if "starvation" not in fields and "telemetry" in fields:
+        starv_match = re.search(r"(?i)Starvation:\s*([^|]+)", fields["telemetry"])
+        if starv_match:
+            fields["starvation"] = starv_match.group(1).strip().strip("*_`")
+
+    if "tool_calls" not in fields and "telemetry" in fields:
+        tc_match = re.search(r"(?i)ToolCalls:\s*(\d+)", fields["telemetry"])
+        if tc_match:
+            fields["tool_calls"] = tc_match.group(1).strip()
+
+    return fields
+
+
+def _is_search_operation(t_name: str, t_args: Any) -> bool:
+    name_lower = (t_name or "").lower()
+    if name_lower in {
+        "search_files",
+        "file_search",
+        "grep",
+        "find_in_files",
+        "directory_search",
+        "code_search",
+        "search_codebase",
+    }:
+        return True
+    if name_lower == "run_command":
+        cmd = ""
+        if isinstance(t_args, dict):
+            cmd = str(
+                t_args.get("CommandLine")
+                or t_args.get("command")
+                or t_args.get("cmd")
+                or ""
+            )
+        elif isinstance(t_args, str):
+            cmd = t_args
+        if re.search(r"\b(rg|ripgrep|grep|findstr|Select-String)\b", cmd, re.IGNORECASE):
+            return True
+    return False
+
+
+def _inspect_transcript(file_path: Path) -> tuple[int, int, str]:
+    total_tool_calls = 0
+    search_ops = 0
+    baton_text_lines: list[str] = []
+
+    with file_path.open("r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line_str = line.strip()
+            if not line_str:
+                continue
+
+            parsed_json = None
+            if line_str.startswith("{") and line_str.endswith("}"):
+                try:
+                    parsed_json = json.loads(line_str)
+                except Exception:
+                    pass
+
+            if isinstance(parsed_json, dict):
+                calls = parsed_json.get("tool_calls")
+                if isinstance(calls, list):
+                    total_tool_calls += len(calls)
+                    for call in calls:
+                        if isinstance(call, dict):
+                            t_name = (
+                                call.get("name")
+                                or call.get("function", {}).get("name")
+                                or ""
+                            )
+                            t_args = (
+                                call.get("args")
+                                or call.get("arguments")
+                                or call.get("parameters")
+                                or {}
+                            )
+                            if isinstance(t_args, str):
+                                try:
+                                    t_args = json.loads(t_args)
+                                except Exception:
+                                    pass
+                            if _is_search_operation(t_name, t_args):
+                                search_ops += 1
+                elif (
+                    parsed_json.get("type") in ("TOOL_CALL", "tool_call")
+                    or "tool_name" in parsed_json
+                ):
+                    total_tool_calls += 1
+                    t_name = parsed_json.get("tool_name") or parsed_json.get("name") or ""
+                    t_args = parsed_json.get("args") or parsed_json.get("arguments") or {}
+                    if _is_search_operation(t_name, t_args):
+                        search_ops += 1
+
+                content = parsed_json.get("content")
+                if isinstance(content, str) and "PHASE RESULT" in content:
+                    baton_text_lines.append(content)
+                elif isinstance(content, list):
+                    for part in content:
+                        if (
+                            isinstance(part, dict)
+                            and "text" in part
+                            and "PHASE RESULT" in part["text"]
+                        ):
+                            baton_text_lines.append(part["text"])
+            else:
+                if "PHASE RESULT" in line_str:
+                    baton_text_lines.append(line)
+                elif baton_text_lines and any(
+                    line_str.lstrip(" -*").startswith(prefix)
+                    for prefix in (
+                        "Tasks",
+                        "Verify",
+                        "MSW",
+                        "Escalation",
+                        "Telemetry",
+                        "Commit",
+                        "Handoff",
+                    )
+                ):
+                    baton_text_lines.append(line)
+
+                if re.search(
+                    r"\b(call_tool|tool_call|invoking tool|run_command)\b",
+                    line_str,
+                    re.IGNORECASE,
+                ):
+                    total_tool_calls += 1
+                if re.search(
+                    r"\b(rg|ripgrep|grep|findstr|Select-String)\b",
+                    line_str,
+                    re.IGNORECASE,
+                ):
+                    search_ops += 1
+
+    return total_tool_calls, search_ops, "\n".join(baton_text_lines)
+
+
+def audit_loop(
+    root: Path, target_path: str | Path | None = None
+) -> LoopAuditReport:
+    """Audit a phase handoff baton or transcript for execution bottlenecks."""
+    root = root.resolve()
+    if target_path is None:
+        handoffs = [
+            path
+            for path in (root / "docs" / "dev" / "handoffs").glob("*.md")
+            if path.name not in {"_TEMPLATE.md", "README.md"}
+            and not path.name.startswith(".")
+        ]
+        if not handoffs:
+            raise FileNotFoundError(
+                "No active handoff found under docs/dev/handoffs/ to audit."
+            )
+        target = sorted(handoffs, key=lambda p: (p.name, p.stat().st_mtime))[-1]
+    else:
+        p = Path(target_path)
+        if not p.is_absolute():
+            cand = root / p
+            if cand.exists():
+                p = cand
+            elif not p.exists():
+                raise FileNotFoundError(f"Target path does not exist: {target_path}")
+        elif not p.exists():
+            raise FileNotFoundError(f"Target path does not exist: {target_path}")
+        target = p
+
+    target_display = _relative_or_str(target, root)
+
+    target_type = "handoff"
+    if target.suffix.lower() in {".jsonl", ".log"}:
+        target_type = "transcript"
+    else:
+        try:
+            with target.open("r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    s = line.strip()
+                    if s:
+                        if s.startswith("{") and s.endswith("}"):
+                            try:
+                                json.loads(s)
+                                target_type = "transcript"
+                            except Exception:
+                                pass
+                        break
+        except Exception:
+            pass
+
+    bottlenecks: list[str] = []
+    recommendations: list[str] = []
+    hard_block = False
+    tripwire_fired = False
+
+    tool_calls: int | None = None
+    search_ops: int | None = None
+    baton_text = ""
+
+    if target_type == "transcript":
+        total_calls, searches, extracted_baton = _inspect_transcript(target)
+        tool_calls = total_calls
+        search_ops = searches
+        baton_text = extracted_baton
+
+        if tool_calls > 25:
+            bottlenecks.append(
+                f"High tool call count ({tool_calls} > threshold of 25). Possible tool spinning or unconstrained phase."
+            )
+            recommendations.append(
+                "Narrow phase scope or break down tasks into smaller single-goal phases."
+            )
+
+        if search_ops >= 3:
+            bottlenecks.append(
+                f"Repeated repository searches detected ({search_ops} search/grep operations). Signal of context starvation."
+            )
+            recommendations.append(
+                "Pre-populate `authorities:` and specific `files:` in the context pack to prevent broad repo searching."
+            )
+    else:
+        baton_text = target.read_text(encoding="utf-8-sig")
+
+    fields = _parse_baton_fields(baton_text)
+
+    phase_result = fields.get("phase_result")
+    tasks_raw = fields.get("tasks")
+    tasks: list[int] = []
+    if tasks_raw:
+        try:
+            tasks = _parse_task_numbers(re.sub(r"[\[\]]", "", tasks_raw))
+        except Exception:
+            pass
+
+    verify = fields.get("verify")
+    msw_audit = fields.get("msw_audit")
+    escalation_tripwires = fields.get("escalation_tripwires")
+    telemetry = fields.get("telemetry")
+    starvation = fields.get("starvation")
+
+    if telemetry and tool_calls is None:
+        tc_match = re.search(r"(?i)ToolCalls:\s*(\d+)", telemetry)
+        if tc_match:
+            tool_calls = int(tc_match.group(1))
+            if tool_calls > 25:
+                bottlenecks.append(
+                    f"High tool call count ({tool_calls} > threshold of 25) reported in telemetry."
+                )
+                recommendations.append(
+                    "Narrow phase scope or break down tasks into smaller single-goal phases."
+                )
+
+    if not phase_result:
+        if target_type == "handoff":
+            bottlenecks.append("Missing `PHASE RESULT:` status in handoff baton.")
+            recommendations.append(
+                "Ensure phase worker reports standardized `PHASE RESULT` baton block."
+            )
+    else:
+        pr_upper = phase_result.strip().upper()
+        if pr_upper in {"HARD_BLOCK", "HARD-BLOCK", "FAIL", "FAILED"}:
+            hard_block = True
+            bottlenecks.append(f"Phase reported {phase_result.strip()}.")
+            recommendations.append(
+                "Halt automated loop. Address blocking dependency or unmapped requirement."
+            )
+        elif pr_upper == "INCOMPLETE":
+            bottlenecks.append("Phase reported INCOMPLETE.")
+            recommendations.append(
+                "Resume phase worker to complete pending tasks before advancing."
+            )
+
+    if verify is None:
+        if phase_result:
+            bottlenecks.append("Missing `Verify:` command in phase baton.")
+            recommendations.append(
+                "Provide a concrete verification command matching plan acceptance criteria."
+            )
+    else:
+        v_clean = verify.strip().strip("<>\"'").lower()
+        vague_tokens = {
+            "none",
+            "n/a",
+            "na",
+            "todo",
+            "tbd",
+            "unknown",
+            "pass",
+            "passed",
+            "true",
+            "manual",
+            "no verification",
+            "none provided",
+            "concrete command",
+            "command",
+        }
+        if (
+            not v_clean
+            or v_clean in vague_tokens
+            or (verify.strip().startswith("<") and verify.strip().endswith(">"))
+        ):
+            bottlenecks.append(
+                f"Vague or non-actionable `Verify:` command: {verify.strip()!r}."
+            )
+            recommendations.append(
+                "Specify an exact, executable test command (e.g. pytest tests/... -q)."
+            )
+
+    if escalation_tripwires:
+        t_clean = escalation_tripwires.strip().upper()
+        is_clean = t_clean in {"NONE", "NONE.", "N/A", "NO", "FALSE", "CLEAN", ""}
+        if not is_clean:
+            tripwire_fired = True
+            bottlenecks.append(
+                f"Escalation tripwire fired: {escalation_tripwires.strip()}."
+            )
+            recommendations.append(
+                "Halt automated loop. Escalate to human operator for architectural or contract decision."
+            )
+
+    if starvation:
+        s_clean = starvation.strip().upper()
+        if s_clean not in {"NONE", "NONE.", "N/A", "NO", "FALSE", "CLEAN", ""}:
+            bottlenecks.append(f"Context starvation reported: {starvation.strip()}.")
+            recommendations.append(
+                "Add missing authority contracts, types, or signatures to the context pack."
+            )
+    elif telemetry and any(
+        w in telemetry.lower()
+        for w in ("starved", "missing context", "missing authority")
+    ):
+        bottlenecks.append(
+            f"Context starvation noted in telemetry: {telemetry.strip()}."
+        )
+        recommendations.append(
+            "Add missing authority contracts or specific file paths to context pack."
+        )
+
+    status = "BOTTLENECKS DETECTED" if bottlenecks else "HEALTHY"
+
+    return LoopAuditReport(
+        target=target_display,
+        target_type=target_type,
+        status=status,
+        phase_result=phase_result,
+        tasks=tasks,
+        verify=verify,
+        msw_audit=msw_audit,
+        escalation_tripwires=escalation_tripwires,
+        telemetry=telemetry,
+        tool_calls=tool_calls,
+        search_ops=search_ops,
+        bottlenecks=bottlenecks,
+        recommendations=recommendations,
+        hard_block=hard_block,
+        tripwire_fired=tripwire_fired,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -1832,6 +2302,7 @@ def main(argv: list[str] | None = None) -> int:
             "progress",
             "accept-gate",
             "record-friction",
+            "audit-loop",
         ],
         default="validate",
     )
@@ -1923,6 +2394,19 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
+
+    if args.command == "audit-loop":
+        target = args.paths[0] if args.paths else None
+        try:
+            report = audit_loop(root, target)
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(report.to_dict(), indent=2))
+        else:
+            print(report.format_text())
+        return report.exit_code()
 
     if args.command == "status":
         state = repository_status(

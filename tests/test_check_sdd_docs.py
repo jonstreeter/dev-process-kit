@@ -1242,3 +1242,237 @@ def test_record_friction_overlay_validation_exempt(tmp_path: Path):
     # Ensure no orphan-overlay violation for learned-rules.md
     orphan_codes = [v.code for v in violations if "learned-rules.md" in v.path]
     assert orphan_codes == []
+
+
+def test_audit_loop_healthy_baton(tmp_path: Path):
+    handoff_dir = tmp_path / "docs/dev/handoffs"
+    handoff_dir.mkdir(parents=True)
+    handoff_file = handoff_dir / "2026-11-06-task-4.md"
+    handoff_content = """# Handoff: Task 4
+
+PHASE RESULT: PASS
+Tasks: [4]
+Verify: pytest tests/test_check_sdd_docs.py -k test_audit_loop -q
+MSW Audit: PASS
+Escalation Tripwires: NONE
+Telemetry: ToolCalls: 10 | Starvation: NONE
+Commit: a1b2c3d
+"""
+    handoff_file.write_text(handoff_content, encoding="utf-8")
+
+    report = check_sdd_docs.audit_loop(tmp_path, handoff_file)
+    assert report.status == "HEALTHY"
+    assert report.phase_result == "PASS"
+    assert report.tasks == [4]
+    assert report.verify == "pytest tests/test_check_sdd_docs.py -k test_audit_loop -q"
+    assert report.tool_calls == 10
+    assert report.search_ops is None
+    assert report.bottlenecks == []
+    assert report.hard_block is False
+    assert report.tripwire_fired is False
+    assert report.exit_code() == 0
+
+    # CLI test
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "audit-loop",
+            "docs/dev/handoffs/2026-11-06-task-4.md",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert "Status: HEALTHY" in result.stdout
+    assert "No bottlenecks detected" in result.stdout
+
+
+def test_audit_loop_missing_or_vague_verify(tmp_path: Path):
+    handoff_dir = tmp_path / "docs/dev/handoffs"
+    handoff_dir.mkdir(parents=True)
+    vague_file = handoff_dir / "2026-11-06-vague.md"
+    vague_file.write_text(
+        """PHASE RESULT: PASS
+Tasks: [1]
+Verify: TODO
+MSW Audit: PASS
+Escalation Tripwires: NONE
+""",
+        encoding="utf-8",
+    )
+
+    report = check_sdd_docs.audit_loop(tmp_path, vague_file)
+    assert report.status == "BOTTLENECKS DETECTED"
+    assert report.exit_code() == 0  # Info-only warning, not hard block
+    assert any("Vague or non-actionable" in b for b in report.bottlenecks)
+
+    missing_file = handoff_dir / "2026-11-06-missing.md"
+    missing_file.write_text(
+        """PHASE RESULT: PASS
+Tasks: [2]
+MSW Audit: PASS
+Escalation Tripwires: NONE
+""",
+        encoding="utf-8",
+    )
+    report2 = check_sdd_docs.audit_loop(tmp_path, missing_file)
+    assert report2.status == "BOTTLENECKS DETECTED"
+    assert any("Missing `Verify:` command" in b for b in report2.bottlenecks)
+
+
+def test_audit_loop_tripwire_fired_and_hard_block(tmp_path: Path):
+    handoff_dir = tmp_path / "docs/dev/handoffs"
+    handoff_dir.mkdir(parents=True)
+    tripwire_file = handoff_dir / "2026-11-06-tripwire.md"
+    tripwire_file.write_text(
+        """PHASE RESULT: HARD_BLOCK
+Tasks: [3]
+Verify: pytest tests/ -q
+MSW Audit: PASS
+Escalation Tripwires: FIRED: root cause in different subsystem
+""",
+        encoding="utf-8",
+    )
+
+    report = check_sdd_docs.audit_loop(tmp_path, tripwire_file)
+    assert report.status == "BOTTLENECKS DETECTED"
+    assert report.hard_block is True
+    assert report.tripwire_fired is True
+    assert report.exit_code() == 1
+    assert any("Escalation tripwire fired" in b for b in report.bottlenecks)
+    assert any("Phase reported HARD_BLOCK" in b for b in report.bottlenecks)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "audit-loop",
+            str(tripwire_file),
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "Status: BOTTLENECKS DETECTED" in result.stdout
+    assert "Escalation tripwire fired" in result.stdout
+
+
+def test_audit_loop_transcript_starvation_and_high_tool_count(tmp_path: Path):
+    transcript_file = tmp_path / "transcript.jsonl"
+    lines = []
+    # 26 tool calls, 4 rg searches
+    for i in range(22):
+        lines.append(
+            json.dumps(
+                {
+                    "step_index": i,
+                    "type": "PLANNER_RESPONSE",
+                    "tool_calls": [
+                        {
+                            "name": "read_file",
+                            "args": {"Path": f"src/file_{i}.py"},
+                        }
+                    ],
+                }
+            )
+        )
+    for i in range(4):
+        lines.append(
+            json.dumps(
+                {
+                    "step_index": 22 + i,
+                    "type": "PLANNER_RESPONSE",
+                    "tool_calls": [
+                        {
+                            "name": "run_command",
+                            "args": {"CommandLine": f"rg 'pattern_{i}' src/"},
+                        }
+                    ],
+                }
+            )
+        )
+    # Add final message containing baton with context starvation
+    lines.append(
+        json.dumps(
+            {
+                "step_index": 26,
+                "type": "PLANNER_RESPONSE",
+                "content": """Completed task.
+PHASE RESULT: PASS
+Tasks: [4]
+Verify: pytest tests/test_foo.py -q
+MSW Audit: PASS
+Escalation Tripwires: NONE
+Telemetry: ToolCalls: 26 | Starvation: missing contracts.json mapping
+""",
+            }
+        )
+    )
+    transcript_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    report = check_sdd_docs.audit_loop(tmp_path, transcript_file)
+    assert report.target_type == "transcript"
+    assert report.status == "BOTTLENECKS DETECTED"
+    assert report.tool_calls == 26
+    assert report.search_ops == 4
+    assert any("High tool call count" in b for b in report.bottlenecks)
+    assert any("Repeated repository searches" in b for b in report.bottlenecks)
+    assert any("Context starvation reported" in b for b in report.bottlenecks)
+    assert report.exit_code() == 0  # Info-only warning without tripwire/hard_block
+
+
+def test_audit_loop_default_finds_newest_handoff_and_json_flag(tmp_path: Path):
+    handoff_dir = tmp_path / "docs/dev/handoffs"
+    handoff_dir.mkdir(parents=True)
+    older = handoff_dir / "2026-11-01-phase-1.md"
+    older.write_text(
+        """PHASE RESULT: PASS
+Tasks: [1]
+Verify: pytest tests/test_1.py -q
+MSW Audit: PASS
+Escalation Tripwires: NONE
+""",
+        encoding="utf-8",
+    )
+    newer = handoff_dir / "2026-11-05-phase-2.md"
+    newer.write_text(
+        """PHASE RESULT: PASS
+Tasks: [2]
+Verify: pytest tests/test_2.py -q
+MSW Audit: PASS
+Escalation Tripwires: NONE
+""",
+        encoding="utf-8",
+    )
+
+    report = check_sdd_docs.audit_loop(tmp_path)
+    assert "2026-11-05-phase-2.md" in report.target
+    assert report.tasks == [2]
+
+    # CLI --json test
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "audit-loop",
+            "--json",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    data = json.loads(result.stdout)
+    assert data["status"] == "HEALTHY"
+    assert data["tasks"] == [2]
+    assert data["verify"] == "pytest tests/test_2.py -q"
+    assert "2026-11-05-phase-2.md" in data["target"]
