@@ -151,5 +151,6 @@ plan > brainstorm notes. Never let an old plan override a newer user request.
 | Running the process end to end | [`docs/dev/README.md`](docs/dev/README.md) |
 | Doing a specific task | [`docs/dev/workflows/`](docs/dev/workflows/) |
 | Building an approved plan | [`docs/dev/workflows/super-looper.md`](docs/dev/workflows/super-looper.md) |
+| Learning from mistakes & user friction | [`docs/dev/workflows/learn-from-friction.md`](docs/dev/workflows/learn-from-friction.md) |
 | Reviewing anything | [`docs/dev/reviewers/`](docs/dev/reviewers/) |
 | Wiring or questioning a tool's automation | [`docs/dev/harnesses/README.md`](docs/dev/harnesses/README.md) |

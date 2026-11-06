@@ -170,13 +170,19 @@ dirt overlapping the plan's next `Files`, or when a conductor is already
 running for that plan. Where the harness cannot spawn a fresh worker session,
 Super Looper refuses — say so rather than building the phases here.
 
+When running under [`super-looper.md`](super-looper.md) with Auto-Advance, the
+conductor evaluates `python3 scripts/check_sdd_docs.py can-auto-advance` after
+each verified phase and continues through remaining tracker rows automatically
+without prompting for `d` on every step, halting only for escalation tripwires
+or test failures. Handhold Decision reflects `none — Super Looper auto-advancing`.
+
 When it returns:
 
 | Result | Handhold step |
 | --- | --- |
 | `PLAN_COMPLETE` | → 7 Full verify |
 | `HARD_BLOCK` / `INCOMPLETE` | stop; **Do next** is the decision it reported, **Decision: needed** |
-| still looping | do not steal the loop; one status line, **Decision: none — Super Looper continues** |
+| still looping | do not steal the loop; one status line, **Decision: none — Super Looper continues** (or `none — Super Looper auto-advancing` in Auto-Advance mode) |
 
 ## Track B — bug fix
 
