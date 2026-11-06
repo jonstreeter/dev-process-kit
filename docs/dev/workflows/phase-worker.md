@@ -67,6 +67,12 @@ labeled stopgap / patch anyway — then stop.
 - Remediation: if the pack says `remediation: yes`, fix only the attached
   verification failure. Do not widen `files:`. Commit the fix as
   `fix(scope): resolve verification failure`.
+- MSW invariant audit: before committing and writing the baton, audit the
+  git diff and verification output against the pack's `acceptance:` criteria:
+  - Is any required behavior still unmet or unproven? Remediate within `files:`
+    or return `HARD_BLOCK` if out of phase scope.
+  - Was any work added whose deletion would NOT leave `acceptance:` unmet or
+    unproven? Delete it. Do not polish, refactor, or optimize unprompted.
 - Stopping mid-phase: WIP-commit, write a handoff whose `## Next worker prompt`
   is THIS phase's `CONTEXT PACK` with `resume: yes` (referencing this file
   rather than copying its rules), and return `INCOMPLETE` or `HARD_BLOCK`.

@@ -42,6 +42,14 @@ State what stays the same as explicitly as what changes.
 - What existing behavior must not break?
 - Concurrency, OOM, disconnect, partial failure.
 
+## Observable success criteria / evals
+
+Concrete, verifiable behaviors that prove the feature works as intended:
+
+- **Golden cases:** deterministic input → expected output pairings.
+- **Invariants:** properties that must always hold (e.g. data round-trips without corruption).
+- **Failure assertions:** explicit error types/status codes emitted on invalid inputs.
+
 ## Adversarial review
 
 Which lenses from `docs/dev/reviewers/` apply, and the BLOCKER/HIGH findings that must be resolved before build. Link the review output or summarize decisions here.

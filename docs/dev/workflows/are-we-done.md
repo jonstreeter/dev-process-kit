@@ -70,4 +70,16 @@ If the verdict is `[BLOCKED FOR CLOSURE]`:
 - Give the exact one-liner commands to unblock closure (e.g. `git add ... && git commit -m "..."`, or `git stash`, or `python3 scripts/check_sdd_docs.py status`).
 - If tests or verification are pending, specify the exact canonical verification command from `AGENTS.md`.
 
+### Step 7 — Harvest outer-loop feedback (optional)
+
+When closing a session that completes a feature, milestone, or user demo, check
+if there is outer-loop steering to retain for future work:
+- **Developer steering:** choices rejected, manual overrides, or constraints
+  discovered during the build.
+- **External signal:** user observations, test feedback, or performance characteristics.
+
+Record these directly in the relevant design spec's retrospective notes or feed
+them into the next feature spec's `Motivation` or `Design tenets`. Keeping
+outer-loop signal in feature specs prevents cluttering mid-flight handoff batons.
+
 > **Project extension:** if `docs/dev/project/workflows/are-we-done.md` exists, read it after this file. It adds project facts and never overrides this file.

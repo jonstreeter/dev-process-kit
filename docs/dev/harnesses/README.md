@@ -26,6 +26,30 @@ harnesses disagree about the rules, the repo has no process, it has two. Layer 2
 exists so that "run the gate" means the same thing everywhere, and layer 3 stays
 too thin to drift.
 
+## Harnesses, loops, and durable state
+
+Recent industry discussions often describe modern agentic architectures in terms
+of "harnesses", "loops", and "graphs" — contrasting them with prompt-only
+workflows. The kit embodies these concepts directly in portable, file-backed
+artifacts:
+
+| Industry concept | Kit implementation | Why it is built this way |
+| --- | --- | --- |
+| **Harness** | The three-layer architecture + thin adapters | The harness drives execution and holds tooling hooks, but owns zero process rules. Rules live in Layer 1 prose; deterministic logic lives in Layer 2 Python. Switching harnesses never forks the process. |
+| **Inner Loop (Agentic coding)** | [`../workflows/super-looper.md`](../workflows/super-looper.md) + verify/remediate | Bounded context pack → single fresh worker → deterministic verification → remediation. One task at a time; no context haze. |
+| **Middle Loop (Developer steering)** | [`../workflows/handhold.md`](../workflows/handhold.md) + review lenses | The human steers via the five-line handhold block (`d`, `dd`, `p`) and specialist review lenses before code is written. |
+| **Outer Loop (Product / Market)** | Specs, plans, ADRs, closeout | Captures user requirements, architectural decisions, and post-ship feedback for subsequent spec cycles. |
+| **Durable State** | Markdown artifacts + contracts | State lives in files on disk (`specs/`, `plans/`, `handoffs/`, `contracts.json`), never in the conversational memory of an LLM. Fresh sessions resume instantly without drift. |
+| **Verification & Evals** | `scripts/check_sdd_docs.py` (`validate`, `preflight`, `accept-gate`, `impact`) | Deterministic CLI checks and runnable test suites, not model self-grading. |
+
+Prompt engineering is not dead, but the leverage has shifted from clever phrasing
+to the systems surrounding the model: harness architecture, verified iterative
+loops, deterministic gates, and durable state. As Andrew Ng observes regarding
+agentic workflows, real products iterate across nested loops (agentic coding loop
+→ developer steering loop → external feedback loop). The kit is engineered so
+that each loop operates at its natural frequency with clear boundaries between
+them.
+
 ## What every harness must do
 
 This is the conformance contract. It is five items, all satisfiable by a tool

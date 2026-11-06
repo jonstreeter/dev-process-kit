@@ -83,7 +83,7 @@ are not this. One worker at a time. Never two.
 | Role | Job |
 | --- | --- |
 | **Conductor** | Reads `AGENTS.md` **once** at startup. Holds the plan path, next task numbers, last handoff path, deferred list, and the `AGENTS.md` slices already taken. Builds or copies a context pack, spawns **one** fresh worker, runs the accept-gate, then forgets the worker transcript. Writes no product code. |
-| **Phase worker** | Implements the packed phase. Verifies what it touched. Updates the plan tracker. Commits. Writes the next baton. Returns `PHASE RESULT`. Does not start the next phase. |
+| **Phase worker** | Implements the packed phase. Verifies what it touched. Runs the MSW invariant audit against acceptance criteria. Updates the plan tracker. Commits. Writes the next baton. Returns `PHASE RESULT`. Does not start the next phase. |
 
 Never reuse a worker session for a later phase.
 
@@ -218,6 +218,24 @@ closeout
 
 Do not retry a failed phase unless the user says to — except for the single
 automated remediation attempt above, for a deterministic verification failure.
+
+### Owner-declared ceilings and run limits
+
+Long autonomous runs (e.g. overnight or batch execution) can declare explicit
+ceilings to prevent runaway retries or unplanned scope. In keeping with
+*No unauthoritative limits* ([`../principles.md`](../principles.md)), **the conductor
+never invents a default limit**; ceilings apply only when explicitly declared by
+the owner in the prompt, the plan header, or project policy:
+
+- `max_phases: N` — Halt after completing $N$ phases.
+- `max_remediations: M` — Override the single-remediation default per phase ($M \ge 0$).
+- `halt_at_task: K` — Halt once task $K$ is verified and committed.
+
+When an owner ceiling is reached:
+1. Conductor halts the loop without spawning the next worker.
+2. Status is reported as `SOFT_HOLD (owner ceiling reached: <ceiling>)`.
+3. The baton written by the last completed phase remains active under `docs/dev/handoffs/`,
+   ready for the next session to resume cleanly.
 
 ### Accept-gate
 
