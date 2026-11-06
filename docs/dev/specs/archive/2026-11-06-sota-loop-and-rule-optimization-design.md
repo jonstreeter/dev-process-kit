@@ -1,10 +1,10 @@
 # SOTA Looping & Feedback-Driven Rule Optimization — Design Spec
 
 **Date:** 2026-11-06
-**Status:** Approved for implementation
+**Status:** Shipped
 <!-- Draft | In Review | Approved for implementation | Shipped | Superseded -->
 **Owner:** Antigravity / dev-process-kit
-**Plan:** `docs/dev/plans/2026-11-06-sota-loop-and-rule-optimization.md`
+**Plan:** `docs/dev/plans/archive/2026-11-06-sota-loop-and-rule-optimization.md`
 **Scope:** Defines the mechanism for (1) feedback-driven distillation of user corrections into compiled invariants and domain overlays, (2) conductor loop telemetry to detect context starvation and bottlenecks, and (3) an auto-advance mode for `super-looper.md` to safely reduce human-in-the-loop pauses. Does not modify harness-specific binary runtimes or external agent vendor APIs.
 
 ---

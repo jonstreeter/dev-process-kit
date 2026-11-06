@@ -1,9 +1,9 @@
 # SOTA Looping & Feedback-Driven Rule Optimization — Implementation Plan
 
 **Date:** 2026-11-06
-**Status:** In progress
+**Status:** Done
 <!-- Not started | In progress | Blocked | Done -->
-**Spec:** `docs/dev/specs/2026-11-06-sota-loop-and-rule-optimization-design.md`
+**Spec:** `docs/dev/specs/archive/2026-11-06-sota-loop-and-rule-optimization-design.md`
 
 ## Summary
 
