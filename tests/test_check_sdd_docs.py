@@ -954,4 +954,291 @@ def test_accept_gate_passes_valid_phase_and_catches_violations(tmp_path: Path) -
     )
     assert [v.code for v in dirty] == ["uncommitted-phase-file"]
 
+def test_record_friction_preview_without_write(tmp_path: Path):
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "Editing frontend components",
+            "--rule",
+            "Do not import from private internals; use public API",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert "### Rule: Do not import from private internals; use public API" in result.stdout
+    assert "- **Trigger:** Editing frontend components" in result.stdout
+    assert "- **Constraint:** Do not import from private internals; use public API" in result.stdout
+    assert "- **Rationale:** User-directed corrective feedback" in result.stdout
 
+    overlay_file = tmp_path / "docs/dev/project/learned-rules.md"
+    assert not overlay_file.exists()
+
+    # Test with rationale and compile-hook
+    result2 = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "Editing frontend components",
+            "--rule",
+            "Do not import from private internals; use public API",
+            "--rationale",
+            "Preserves component boundaries",
+            "--compile-hook",
+            "tests/test_encapsulation.py",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result2.returncode == 0
+    assert "- **Rationale:** Preserves component boundaries" in result2.stdout
+    assert "- **Compile Hook:** tests/test_encapsulation.py" in result2.stdout
+
+    # Test module-level function
+    res = check_sdd_docs.record_friction(
+        tmp_path,
+        trigger="When testing",
+        rule="Use quiet flags",
+        write=False,
+    )
+    assert not res.written
+    assert not res.duplicate
+    assert "### Rule: Use quiet flags" in res.entry
+
+
+def test_record_friction_file_creation_and_append(tmp_path: Path):
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "Editing frontend components",
+            "--rule",
+            "Do not import from private internals; use public API",
+            "--write",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert "Recorded friction rule in docs/dev/project/learned-rules.md" in result.stdout
+
+    overlay_file = tmp_path / "docs/dev/project/learned-rules.md"
+    assert overlay_file.exists()
+    content = overlay_file.read_text(encoding="utf-8")
+    assert content.startswith("# Learned Rules\n\n")
+    assert "### Rule: Do not import from private internals; use public API" in content
+    assert content.endswith("\n")
+    for line in content.splitlines():
+        assert line == line.rstrip()
+
+    # Append second distinct rule
+    result2 = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "When running db migrations",
+            "--rule",
+            "Always include a rollback step",
+            "--rationale",
+            "Prevents stuck migration states",
+            "--write",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result2.returncode == 0
+    updated = overlay_file.read_text(encoding="utf-8")
+    assert "### Rule: Do not import from private internals; use public API" in updated
+    assert "### Rule: Always include a rollback step" in updated
+    assert "- **Rationale:** Prevents stuck migration states" in updated
+    assert updated.count("### Rule:") == 2
+    assert updated.endswith("\n")
+
+    # Custom overlay under docs/dev/project/
+    custom_overlay = "docs/dev/project/db-rules.md"
+    result3 = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "Writing raw SQL",
+            "--rule",
+            "Use parameterized queries",
+            "--overlay",
+            custom_overlay,
+            "--write",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result3.returncode == 0
+    custom_file = tmp_path / custom_overlay
+    assert custom_file.exists()
+    assert custom_file.read_text(encoding="utf-8").startswith("# Db Rules\n\n")
+
+
+def test_record_friction_rejection_agents_md(tmp_path: Path):
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "Editing prompts",
+            "--rule",
+            "Keep instructions thin",
+            "--overlay",
+            "AGENTS.md",
+            "--write",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "Refusing to write to AGENTS.md" in (result.stderr + result.stdout)
+
+    result2 = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "Editing prompts",
+            "--rule",
+            "Keep instructions thin",
+            "--overlay",
+            "template/AGENTS.md",
+            "--write",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result2.returncode == 1
+    assert "Refusing to write to AGENTS.md" in (result2.stderr + result2.stdout)
+
+    with pytest.raises(ValueError, match="Refusing to write to AGENTS.md"):
+        check_sdd_docs.record_friction(
+            tmp_path,
+            trigger="Any trigger",
+            rule="Any rule",
+            overlay="AGENTS.md",
+            write=True,
+        )
+
+
+def test_record_friction_deduplication(tmp_path: Path):
+    # First write
+    check_sdd_docs.record_friction(
+        tmp_path,
+        trigger="Editing frontend components",
+        rule="Do not import from private internals; use public API",
+        write=True,
+    )
+    overlay_file = tmp_path / "docs/dev/project/learned-rules.md"
+    assert overlay_file.exists()
+    assert overlay_file.read_text(encoding="utf-8").count("### Rule:") == 1
+
+    # Exact duplicate via CLI
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "Editing frontend components",
+            "--rule",
+            "Do not import from private internals; use public API",
+            "--write",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert "Warning: Rule matching trigger or constraint already exists" in result.stdout
+    assert "Skipping duplicate insertion" in result.stdout
+    assert overlay_file.read_text(encoding="utf-8").count("### Rule:") == 1
+
+    # Substring duplicate via CLI
+    result2 = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "record-friction",
+            "--trigger",
+            "frontend components",
+            "--rule",
+            "Some completely different rule phrasing",
+            "--write",
+            "--root",
+            str(tmp_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result2.returncode == 0
+    assert "Warning: Rule matching trigger or constraint already exists" in result2.stdout
+    assert overlay_file.read_text(encoding="utf-8").count("### Rule:") == 1
+
+    # Substring constraint via module function
+    res = check_sdd_docs.record_friction(
+        tmp_path,
+        trigger="Unrelated trigger",
+        rule="use public API",
+        write=True,
+    )
+    assert res.duplicate is True
+    assert res.written is False
+    assert overlay_file.read_text(encoding="utf-8").count("### Rule:") == 1
+
+
+def test_record_friction_overlay_validation_exempt(tmp_path: Path):
+    _valid_pair(tmp_path)
+    _write(tmp_path / "docs/dev/workflows/handhold.md", "# Handhold\n")
+    check_sdd_docs.record_friction(
+        tmp_path,
+        trigger="Exemption check trigger",
+        rule="Exemption check constraint",
+        write=True,
+    )
+    overlay_file = tmp_path / "docs/dev/project/learned-rules.md"
+    assert overlay_file.exists()
+
+    violations = check_sdd_docs.validate_repository(tmp_path)
+    # Ensure no orphan-overlay violation for learned-rules.md
+    orphan_codes = [v.code for v in violations if "learned-rules.md" in v.path]
+    assert orphan_codes == []

@@ -26,7 +26,7 @@ Upgrade `dev-process-kit` to close the gap between the current conductor/worker 
 | # | Task | Files | Size | Status |
 | --- | --- | --- | --- | --- |
 | 1 | Create `docs/dev/workflows/learn-from-friction.md` documenting the TRACE/MemPrompt pattern (atomic distillation, scope routing, compiled enforcement vs domain overlay) | `docs/dev/workflows/learn-from-friction.md` | M | ✅ done |
-| 2 | Add `record-friction` subcommand to `scripts/check_sdd_docs.py` to format, deduplicate, and route learned rules to targeted overlays or hooks | `scripts/check_sdd_docs.py`, `tests/test_sdd_docs.py` | M | ☐ todo |
+| 2 | Add `record-friction` subcommand to `scripts/check_sdd_docs.py` to format, deduplicate, and route learned rules to targeted overlays or hooks | `scripts/check_sdd_docs.py`, `tests/test_check_sdd_docs.py` | M | ✅ done |
 | 3 | Enhance `docs/dev/workflows/super-looper.md` with the Context-Pack Sufficiency Checklist and standardized baton failure telemetry | `docs/dev/workflows/super-looper.md` | S | ☐ todo |
 | 4 | Add `audit-loop` command to `scripts/check_sdd_docs.py` to diagnose context starvation or tool loops in phase transcripts | `scripts/check_sdd_docs.py`, `tests/test_sdd_docs.py` | M | ☐ todo |
 | 5 | Specify and implement the Auto-Advance gate in `super-looper.md` and `check_sdd_docs.py can-auto-advance` | `docs/dev/workflows/super-looper.md`, `scripts/check_sdd_docs.py`, `tests/test_sdd_docs.py` | M | ☐ todo |
@@ -61,3 +61,4 @@ Spec and plan reviewed together under `architect.md` and `code-reviewer.md`. Com
 ## Verification log
 
 - **2026-11-06 (Task 1):** Verified `docs/dev/workflows/learn-from-friction.md` passes `python scripts/check_sdd_docs.py validate` and `pytest -k test_shipped_files`.
+- **2026-11-06 (Task 2):** Implemented and verified `record-friction` CLI subcommand. All 5 dedicated unit tests in `tests/test_check_sdd_docs.py` (and 64 total) pass. SDD validation passes with code 0.

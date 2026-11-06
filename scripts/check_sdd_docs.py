@@ -414,6 +414,7 @@ def _validate_overlays(repository_files: set[str]) -> list[Violation]:
         for relative in sorted(repository_files)
         if relative.startswith(OVERLAY_DIR)
         and relative.endswith(".md")
+        and relative != "docs/dev/project/learned-rules.md"
         and f"docs/dev/{relative[len(OVERLAY_DIR):]}" not in repository_files
     ]
 
@@ -1613,6 +1614,196 @@ def validate_repository(root: Path) -> list[Violation]:
     return sorted(set(violations))
 
 
+@dataclass(frozen=True)
+class FrictionResult:
+    entry: str
+    overlay_path: Path
+    written: bool
+    duplicate: bool
+    message: str
+
+
+def format_friction_rule(
+    trigger: str,
+    rule: str,
+    rationale: str = "",
+    compile_hook: str | None = None,
+) -> str:
+    summary = rule.strip().splitlines()[0].rstrip(".")
+    if len(summary) > 70:
+        summary = summary[:67] + "..."
+    rat = (
+        rationale.strip()
+        if rationale and rationale.strip()
+        else "User-directed corrective feedback"
+    )
+    lines = [
+        f"### Rule: {summary}",
+        f"- **Trigger:** {trigger.strip()}",
+        f"- **Constraint:** {rule.strip()}",
+        f"- **Rationale:** {rat}",
+    ]
+    if compile_hook and compile_hook.strip():
+        lines.append(f"- **Compile Hook:** {compile_hook.strip()}")
+    return "\n".join(lines)
+
+
+def is_duplicate_friction_rule(content: str, trigger: str, rule: str) -> bool:
+    if not content.strip():
+        return False
+    t_clean = trigger.strip().lower()
+    r_clean = rule.strip().lower()
+
+    # Rule-structured trigger & constraint matching
+    trigger_matches = re.findall(
+        r"-\s+\*\*Trigger:\*\*\s*(.+)", content, re.IGNORECASE
+    )
+    for existing_t in trigger_matches:
+        et = existing_t.strip().lower()
+        if et and (et in t_clean or t_clean in et):
+            return True
+
+    constraint_matches = re.findall(
+        r"-\s+\*\*Constraint:\*\*\s*(.+)", content, re.IGNORECASE
+    )
+    for existing_c in constraint_matches:
+        ec = existing_c.strip().lower()
+        if ec and (ec in r_clean or r_clean in ec):
+            return True
+
+    # Fallback to direct substring matching in content
+    if t_clean in content.lower() or r_clean in content.lower():
+        return True
+
+    return False
+
+
+def _relative_or_str(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except (ValueError, RuntimeError):
+        return path.as_posix()
+
+
+def record_friction(
+    root: Path,
+    trigger: str,
+    rule: str,
+    rationale: str = "",
+    overlay: str | Path | None = None,
+    compile_hook: str | None = None,
+    write: bool = False,
+) -> FrictionResult:
+    if not trigger.strip() or not rule.strip():
+        raise ValueError("Both --trigger and --rule must be non-empty strings.")
+
+    target_str = str(overlay or "docs/dev/project/learned-rules.md")
+    target_path = Path(target_str)
+    if not target_path.is_absolute():
+        target_path = root / target_path
+
+    # Refuse if user attempts to point directly to AGENTS.md
+    target_name = target_path.name.lower()
+    if (
+        target_name in ("agents.md", "claude.md")
+        or "agents.md" in target_path.as_posix().lower()
+    ):
+        raise ValueError(
+            "Refusing to write to AGENTS.md: global instructions must remain thin. "
+            "Use a scoped overlay under docs/dev/project/."
+        )
+
+    entry = format_friction_rule(trigger, rule, rationale, compile_hook)
+    duplicate = False
+
+    if target_path.exists():
+        existing_content = target_path.read_text(encoding="utf-8")
+        duplicate = is_duplicate_friction_rule(existing_content, trigger, rule)
+
+    rel_display = _relative_or_str(target_path, root)
+
+    if duplicate:
+        if write:
+            msg = (
+                f"Warning: Rule matching trigger or constraint already exists in "
+                f"{rel_display}. Skipping duplicate insertion."
+            )
+        else:
+            msg = (
+                f"Warning: Rule matching trigger or constraint already exists in "
+                f"{rel_display}."
+            )
+        return FrictionResult(
+            entry=entry,
+            overlay_path=target_path,
+            written=False,
+            duplicate=True,
+            message=msg,
+        )
+
+    if write:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        if target_path.exists():
+            existing = target_path.read_text(encoding="utf-8")
+            if not existing.endswith("\n\n"):
+                if existing.endswith("\n"):
+                    new_content = existing + "\n" + entry + "\n"
+                elif existing:
+                    new_content = existing + "\n\n" + entry + "\n"
+                else:
+                    new_content = entry + "\n"
+            else:
+                new_content = existing + entry + "\n"
+        else:
+            stem_title = target_path.stem.replace("-", " ").replace("_", " ").title()
+            new_content = f"# {stem_title}\n\n{entry}\n"
+
+        target_path.write_text(new_content, encoding="utf-8")
+        return FrictionResult(
+            entry=entry,
+            overlay_path=target_path,
+            written=True,
+            duplicate=False,
+            message=f"Recorded friction rule in {rel_display}.",
+        )
+
+    return FrictionResult(
+        entry=entry,
+        overlay_path=target_path,
+        written=False,
+        duplicate=False,
+        message="Preview only (use --write to append to overlay file).",
+    )
+
+
+def record_friction_cli(
+    root: Path,
+    trigger: str,
+    rule: str,
+    rationale: str = "",
+    overlay: str | Path | None = None,
+    compile_hook: str | None = None,
+    write: bool = False,
+) -> int:
+    result = record_friction(
+        root=root,
+        trigger=trigger,
+        rule=rule,
+        rationale=rationale,
+        overlay=overlay,
+        compile_hook=compile_hook,
+        write=write,
+    )
+    if not write:
+        print(result.entry)
+        if result.duplicate:
+            print(result.message, file=sys.stderr)
+        return 0
+
+    print(result.message)
+    return 0
+
+
 def _parse_task_numbers(raw: str) -> list[int]:
     tasks: list[int] = []
     for token in re.split(r"[,\s]+", raw.strip()):
@@ -1640,6 +1831,7 @@ def main(argv: list[str] | None = None) -> int:
             "status",
             "progress",
             "accept-gate",
+            "record-friction",
         ],
         default="validate",
     )
@@ -1684,10 +1876,53 @@ def main(argv: list[str] | None = None) -> int:
         help="accept-gate: packed files allowlist",
     )
     parser.add_argument(
+        "--trigger",
+        help="record-friction: trigger condition or context where rule applies",
+    )
+    parser.add_argument(
+        "--rule",
+        help="record-friction: invariant or constraint to enforce",
+    )
+    parser.add_argument(
+        "--rationale",
+        help="record-friction: root cause, failure mode, or why this rule exists",
+    )
+    parser.add_argument(
+        "--overlay",
+        help="record-friction: target overlay path under docs/dev/project/ (default: docs/dev/project/learned-rules.md)",
+    )
+    parser.add_argument(
+        "--compile-hook",
+        help="record-friction: path or recommendation for compiled hook/assertion",
+    )
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="record-friction: write or append rule to overlay file",
+    )
+    parser.add_argument(
         "--root", type=Path, default=Path(__file__).resolve().parents[1]
     )
     args = parser.parse_args(argv)
     root = args.root.resolve()
+
+    if args.command == "record-friction":
+        if not args.trigger or not args.rule:
+            parser.error("record-friction requires --trigger and --rule")
+        overlay_target = args.overlay or "docs/dev/project/learned-rules.md"
+        try:
+            return record_friction_cli(
+                root,
+                trigger=args.trigger,
+                rule=args.rule,
+                rationale=args.rationale or "",
+                overlay=overlay_target,
+                compile_hook=args.compile_hook,
+                write=args.write,
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
 
     if args.command == "status":
         state = repository_status(
