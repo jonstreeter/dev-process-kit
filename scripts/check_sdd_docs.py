@@ -1987,7 +1987,7 @@ def _inspect_transcript(file_path: Path) -> tuple[int, int, str]:
             if line_str.startswith("{") and line_str.endswith("}"):
                 try:
                     parsed_json = json.loads(line_str)
-                except Exception:
+                except (json.JSONDecodeError, ValueError):
                     pass
 
             if isinstance(parsed_json, dict):
@@ -2010,7 +2010,7 @@ def _inspect_transcript(file_path: Path) -> tuple[int, int, str]:
                             if isinstance(t_args, str):
                                 try:
                                     t_args = json.loads(t_args)
-                                except Exception:
+                                except (json.JSONDecodeError, ValueError):
                                     pass
                             if _is_search_operation(t_name, t_args):
                                 search_ops += 1
@@ -2112,10 +2112,10 @@ def audit_loop(
                             try:
                                 json.loads(s)
                                 target_type = "transcript"
-                            except Exception:
+                            except (json.JSONDecodeError, ValueError):
                                 pass
                         break
-        except Exception:
+        except OSError:
             pass
 
     bottlenecks: list[str] = []
@@ -2159,7 +2159,7 @@ def audit_loop(
     if tasks_raw:
         try:
             tasks = _parse_task_numbers(re.sub(r"[\[\]]", "", tasks_raw))
-        except Exception:
+        except ValueError:
             pass
 
     verify = fields.get("verify")
@@ -2341,7 +2341,7 @@ def can_auto_advance(
             reasons.append(
                 f"Worktree is dirty: {len(dirty_lines)} uncommitted file(s) ({', '.join(dirty_lines[:3])}{'...' if len(dirty_lines) > 3 else ''})."
             )
-    except Exception as exc:
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         reasons.append(f"Git status check failed: {exc}")
 
     # 2. Plan resolution
@@ -2460,7 +2460,7 @@ def can_auto_advance(
     if commit:
         try:
             resolved_commit = _git(root, "rev-parse", "--verify", f"{commit}^{{commit}}").strip()
-        except Exception:
+        except (OSError, RuntimeError, subprocess.SubprocessError):
             pass
     elif fields.get("commit"):
         baton_commit = fields["commit"]
@@ -2472,12 +2472,12 @@ def can_auto_advance(
                 resolved_commit = _git(
                     root, "rev-parse", "--verify", f"{baton_commit}^{{commit}}"
                 ).strip()
-            except Exception:
+            except (OSError, RuntimeError, subprocess.SubprocessError):
                 pass
     if not resolved_commit:
         try:
             resolved_commit = _git(root, "rev-parse", "--verify", "HEAD^{commit}").strip()
-        except Exception:
+        except (OSError, RuntimeError, subprocess.SubprocessError):
             pass
 
     if not resolved_commit:
@@ -2496,13 +2496,13 @@ def can_auto_advance(
                 ).splitlines()
                 if line.strip()
             ]
-        except Exception as exc:
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
             changed_paths = []
             reasons.append(f"Failed to inspect commit {resolved_commit[:7]}: {exc}")
 
         try:
             registry, registry_violations = load_contract_registry(root)
-        except Exception as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             registry, registry_violations = None, [
                 Violation(
                     "docs/dev/contracts.json",
@@ -2698,7 +2698,7 @@ def main(argv: list[str] | None = None) -> int:
                 commit=args.commit,
                 handoff_path=handoff_arg,
             )
-        except Exception as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
         if args.json:
