@@ -49,9 +49,13 @@ def test_installs_the_expected_surface(tmp_path: Path) -> None:
         encoding="utf-8"
     )
     assert "## Shortcuts" in handhold
+    assert "- **Map:** ✅ <done> → 🔵 **<current>** → ⚪ <upcoming> ┃" in handhold
+    assert "- **Do next (`d`):** `<keyword>` — <exact command>" in handhold
+    assert "- **Or reply:**" in handhold
+    assert "`to <step>`" in handhold
     assert (
-        "- **Decision:** <needed — exact owner choice | none — <background work>"
-        " continues | none — workflow complete>"
+        "- **Decision:** <🔴 needed — exact owner choice | 🟢 none — <background work>"
+        " continues | 🟢 none — workflow complete>"
     ) in handhold
     assert "`nothing` is valid only with" in handhold
     assert "super-looper.md" in handhold

@@ -1,23 +1,26 @@
 # Workflow: handhold
 
 > **Harness-neutral workflow.** Ends every response with a short **Handhold**
-> block telling the user where they are in the feature/bug lifecycle and the
-> single next thing to do — including when to commit, push, park, deploy,
-> archive, and whether it is safe to start a second task. The user replies `d`
-> to do the recommended next step, or an action keyword (`commit`, `push`,
-> `PR`, `ship`, `deploy`, `park`) when those are offered. Every harness activates it the
-> same way: `AGENTS.md` carries the always-on instruction and each adapter
-> points back here.
+> block showing a 1-line emoji workflow map, the user's current position, and
+> the single next action — including when to commit, archive, push, park, ship,
+> or deploy, and whether it is safe to start a second task. The user replies `d`
+> for the recommended move, `dd` to run up to the local/remote boundary (`┃`),
+> `to <step>` to proceed through a chosen stage, `ship` to run everything after
+> `┃`, or a listed action keyword (`commit`, `push`, `PR`, `deploy`, `park`).
+> Every harness activates it the same way: `AGENTS.md` carries the always-on
+> instruction and each adapter points back here.
 
 ## Why this exists
 
 The process in [`../README.md`](../README.md) is complete but it is a map, not a
-compass. A person mid-task does not need the whole flow restated; they need the
-one next move. Without that, two failures repeat: work sits uncommitted for days
-because no moment ever felt like the right one, and a second task starts on top
-of an unfinished first until neither can be untangled.
+compass. A person mid-task does not need prose restating the flow; they need to
+see where they are in the sequence and the exact reply for their next move.
+Without that, two failures repeat: work sits uncommitted for days because no
+moment ever felt like the right one, and a second task starts on top of an
+unfinished first until neither can be untangled.
 
-The block is the compass. It is small on purpose — five lines, one action.
+The block is the compass. It is small on purpose — a compact progress map and
+explicit reply bindings.
 
 ## The block
 
@@ -25,25 +28,38 @@ Append at the very end of the response, after everything else:
 
 ```
 ---
-🧭 **Handhold**
-- **You are here:** <track> · step <n>/<total> — <one-phrase task name>
-- **Do next:** `<keyword>` (recommended) — <exact command> · or `<keyword>` — reply `d`
-- **After that:** <the following step, one line>
-- **Decision:** <needed — exact owner choice | none — <background work> continues | none — workflow complete>
-- **Worktree:** <clean | N files: areas> — <keep going | commit now | park it first>
-- **Parked:** <branch — one-phrase what it is> × N — <push the batch | still batching>   (omit this line when nothing is parked)
+🧭 **Handhold** (<track> · <one-phrase task name>)
+- **Map:** ✅ <done> → 🔵 **<current>** → ⚪ <upcoming> ┃ ⚪ push → ⚪ pr → ⚪ merge → ⚪ deploy
+- **Do next (`d`):** `<keyword>` — <exact command>
+- **Or reply:** <alternative tokens with short gloss, e.g. `dd` (run to `┃`) · `to <step>` · `park` (defer push) · `ship` (run past `┃`)>
+- **Decision:** <🔴 needed — exact owner choice | 🟢 none — <background work> continues | 🟢 none — workflow complete>
+- **Worktree:** <🟢 clean | 🟡 N files: areas> — <keep going | commit now | park it first>
+- **Parked:** 🅿️ <branch — one-phrase what it is> × N — <push the batch | still batching>   (omit this line when nothing is parked)
 ```
 
-When there is no action-keyword choice, drop `(recommended)` and the `or <keyword>` parts:
+Icon legend:
+- **Map steps:** ✅ done · 🔵 **current** · ⚪ upcoming · 🔴 blocked/failed · `┃` local-to-remote boundary
+- **Status:** 🟢 clear/clean · 🟡 dirty/in-progress · 🔴 blocked/decision needed · 🅿️ parked
+
+When there are no alternatives, omit **`Or reply:`**:
 
 ```
-- **Do next:** <action; exact command if there is one> — reply `d`
+- **Do next (`d`):** <action; exact command if there is one>
 ```
 
-After a ship, if a draft PR or parked batch is still the remaining work, that is the recommended keyword — not `nothing`:
+When **`Decision:`** is `🔴 needed`, drop `(`d`)` from **`Do next:`** and omit
+**`Or reply:`**, listing the concrete choice keywords directly on **`Do next:`**:
 
 ```
-- **Do next:** `PR` (recommended) — `gh pr ready 37` then merge · or `park` — reply `d`
+- **Do next:** choose: `spec` (write spec+plan) · `stopgap` (labeled workaround) · `patch` (accept debt)
+- **Decision:** 🔴 needed — escalation tripwire fired
+```
+
+After a partial release, if a draft PR or parked batch is still the remaining work, that is on **`Do next (`d`):`** — not `nothing`:
+
+```
+- **Do next (`d`):** `PR` — `gh pr ready 37` then merge
+- **Or reply:** `park` (defer merge) · `ship` (finish release)
 ```
 
 Rules:
@@ -52,34 +68,42 @@ Rules:
   harness shows no next step of its own. Then append it to every response that
   touches code, docs, tests, or git. Not to pure question-answering. It costs
   tokens on every turn, so it is never on by default.
-- Exactly one recommended **Do next**. Never a menu. If two things are genuinely
-  equal, pick one as recommended and say why in six words.
+- **Adapt the Map to the active track and tier.** Omit stages that do not apply:
+  Tier 1 patches omit `plan` and `archive`; repos without a deploy step omit
+  `deploy`; Track B bug fixes use `repro → cause → fix → test → commit ┃ push → pr → merge → deploy`.
+  Every stage shown on the **Map** is a valid target for `to <step>`.
+- **`Do next (`d`):`** holds **exactly one** recommended action — the exact move
+  that replying `d` executes. Never dangle "reply `d`" at the end of a
+  multi-option line. If two options are genuinely equal, pick one for
+  **`Do next (`d`):`** and put the other on **`Or reply:`**.
+- **`Or reply:`** lists every available alternative with its exact reply token
+  in backticks and a 2–4 word gloss. List an action keyword only when that
+  action is actually available now; never list a no-op.
 - Give the literal command when one exists, not a description of it.
-- Keep it to those five lines, plus the **Parked** line when there is parked
-  work. Anything longer belongs in the body of the response.
-- **Action keywords** are `commit`, `push`, `PR`, `ship`, `deploy`, and `park`. List a
-  keyword on **Do next** only when that action is actually available now. Never
-  list a no-op. When two or more apply, mark one `(recommended)` and join the
-  rest with `· or` plus the keyword. `d` does the recommended one; a listed
-  keyword does that one instead.
-- Never write **Do next** as `nothing — or <command>`. If a command remains, it
-  is the recommended action (or a keyword choice). `nothing` is valid only with
-  **Decision** `none — workflow complete`.
+- Keep the block compact — those lines only, plus **`Parked:`** when parked work
+  exists. Anything longer belongs in the body of the response.
+- **Action keywords** are `commit`, `push`, `PR`, `ship`, `deploy`, `park`, and
+  `to <step>`.
+- Never write **`Do next`** as `nothing — or <command>`. If a command remains, it
+  is the recommended action (or an **`Or reply:`** option). `nothing` is valid only with
+  **Decision** `🟢 none — workflow complete`.
 - The **Decision** line is mandatory. It distinguishes user input that blocks
   progress from background work that will continue on its own — not whether a
-  step is "mechanical". Use `needed` only for a substantive owner choice that is
-  **not** an action-keyword pick (design, product call, tripwire). Make **Do
-  next** request that exact decision and omit "reply `d`". Use `none — <what>
-  continues` when CI, Super Looper, or another session will proceed without
-  input. Use `none — workflow complete` only when no recommended action and no
-  relevant action keywords remain. Never write `none — next step is mechanical`.
+  step is "mechanical". Use `🔴 needed` only for a substantive owner choice that is
+  **not** an action-keyword pick (design, product call, tripwire). Make **`Do
+  next:`** request that exact decision and drop `(`d`)` so `d` cannot bypass it.
+  Use `🟢 none — <what> continues` when CI, Super Looper, or another session will
+  proceed without input. Use `🟢 none — workflow complete` only when no
+  recommended action and no relevant action keywords remain. Never write
+  `none — next step is mechanical`.
 - Never present a step as done that has not been verified. If the checks were
   not run, the next step is running them.
-- **At the push step (Track A step 8 / Track B step 8), the Do next is always a
-  keyword choice:** `` `push` (recommended) — `git push …` · or `park` — reply
-  `d` ``. **Decision** stays `none` — the keywords are the reply. Same pattern
-  later for `PR` vs `park`, `deploy` vs `park`, or `push` (parked batch) vs `PR`
-  when those are the real options.
+- **At the release boundary (`┃` — Track A step 9 / Track B step 8), `Do next (`d`):`**
+  is `push` (or `ship` when full verify and archive are green), and **`Or reply:`**
+  offers `park` (defer push), `ship` (run everything past `┃`), and `to <step>`
+  (e.g. `to pr`, `to merge`, `to deploy`). **Decision** stays `🟢 none` — the
+  keywords are the reply. Same pattern later for `PR` vs `park` or `deploy` vs
+  `park` when those are the real options.
 - **Fill the Parked line from git, every time**, not from memory of this
   session — parked work is usually from *other* sessions.
 - Read the real state before writing it (see [Reading the current
@@ -88,18 +112,20 @@ Rules:
 ## Shortcuts
 
 The person driving should not have to retype the next step. Replies are
-case-insensitive whole-message tokens:
+case-insensitive whole-message tokens (with `to <step>` taking one stage name
+from the **Map**):
 
 | Reply | Means |
 |---|---|
-| `d` | Do the **recommended** **Do next**, then show a fresh block. |
-| `dd` | Keep doing next steps without asking again — stop at the first thing that needs a decision, costs money, or leaves the machine (push, PR, deploy, force-push, anything destructive). |
+| `d` | Do the single action on **`Do next (`d`):`**, then show a fresh block. |
+| `dd` | Keep doing local steps up to `┃` without asking again — stop before anything leaves the machine (push, PR, deploy, force-push, anything destructive), costs money, or needs a decision. |
+| `to <step>` | Run every step on the **Map** from 🔵 **current** **through `<step>`** and stop there (e.g. `to commit`, `to archive`, `to pr`, `to merge`, `to deploy`). Naming a stage past `┃` is explicit consent for every step up to and including that stage (including CI cost and deploy if reached). Halt immediately on the first red check, conflict, tripwire, refused command, or `🔴 needed` decision. |
 | `commit` | Commit the current worktree, only if `commit` was listed. |
 | `push` | Push (current branch or parked batch, as written), only if `push` was listed. |
 | `PR` | Open, mark ready, or merge the PR as written, only if `PR` was listed. |
 | `deploy` | Deploy as written, only if `deploy` was listed. Typing `deploy` is consent. |
-| `ship` | Run the whole release chain in one go, only if `ship` was listed: push, open or mark the PR ready, run CI if project policy needs it, wait for checks, merge on green, then deploy if the change ships. Typing `ship` (or `d` while `ship` is recommended) is consent for every step, including CI cost and the deploy. Stop at the first red check, conflict, refused command, or step that needs a decision. |
-| `p` / `park` | **Park** the current task (see [Parking a finished task](#parking-a-finished-task)) and instruct starting a fresh session (`/clear` or new chat) for the next task. `park` may be listed even when `p` still works. |
+| `ship` | Run everything after `┃` (after archive) in one go: push, open or mark the PR ready, run CI if project policy needs it, wait for checks, merge on green, then deploy if the change ships. Equivalent to `to deploy` (or `to merge` when the project has no deploy step). Typing `ship` (or `d` while `ship` is on **`Do next (`d`):`**) is consent for every step, including CI cost and the deploy. Stop at the first red check, conflict, refused command, or step that needs a decision. |
+| `p` / `park` | **Park** the current task at `┃` (see [Parking a finished task](#parking-a-finished-task)) and instruct starting a fresh session (`/clear` or new chat) for the next task. `park` may be listed even when `p` still works. |
 
 `d` is for **do**, not `n` — `n` reads as "no". Never offer `n`/`nn` in the
 block.
@@ -132,9 +158,9 @@ decides whether steps 2–3 apply at all. Tier 1 work starts at step 4.
 | 5 | Verify the slice | Smallest relevant check green (`workflows/verify.md`) | → 6 |
 | 6 | Commit the slice | `feat(<area>): …`; tick the task in the plan tracker | more tasks? → 4, else → 7 |
 | 7 | Full verify | The complete `workflows/verify.md` loop | → 8 |
-| 8 | Push — or park | `push` (recommended): `git push`; open the PR as a draft while iterating, `PR` before merge. Once full verify is green, offer `ship` (recommended) to run steps 8–9 in one reply; the project overlay supplies the literal commands and CI rules. Whether the change needs a CI run is project policy, defined in the overlay. Not ready to merge? reply `park` and start the next task | → 9 |
-| 9 | Deploy | Only if this project deploys and the change ships: list `deploy` — typing it is consent (see the Deployment Reminder in `AGENTS.md`) | → 10 |
-| 10 | Archive | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python3 scripts/check_sdd_docs.py validate` green | done — start a fresh session (`/clear`) before the next task |
+| 8 | Archive (tier 2+) | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python3 scripts/check_sdd_docs.py validate` green; committed on the feature branch (final local step before `┃`) | → 9 |
+| 9 | Push & PR — or park (`┃`) | `push` (or `ship` to run steps 9–10 in one go); open PR as a draft while iterating, `PR` before merge. `Or reply:` offers `park` (defer push), `ship` (everything past `┃`), and `to <step>` (`to pr`, `to merge`, `to deploy`). Whether the change needs a CI run is project policy, defined in the overlay | → 10 |
+| 10 | Deploy | Only if this project deploys and the change ships (covered by `ship` or `to deploy`, or `deploy` on its own — see the Deployment Reminder in `AGENTS.md`) | done — start a fresh session (`/clear`) before the next task |
 
 When skipping 2–3, say out loud that you are skipping and which tier you judged
 it to be. A silent skip is how tier 3 work gets built as a patch.
@@ -195,8 +221,8 @@ When it returns:
 | 5 | Regression test | A test that fails before the fix and passes after | → 6 |
 | 6 | Verify | Smallest relevant check green | → 7 |
 | 7 | Commit | `fix(<area>): <symptom>` — one bug per commit | → 8 |
-| 8 | Push, then deploy if it ships | Same rule as Track A steps 8–9 — `push` (recommended) or `park`; `deploy` only when listed; `PR` before merge | → 9 |
-| 9 | Close out | Debug scaffolding reverted, scratch files deleted | done — start a fresh session (`/clear`) before the next task |
+| 8 | Push, PR, & deploy (`┃`) | Same rule as Track A steps 9–10 — `Do next (`d`):` `push` (or `ship`), `Or reply:` `park`, `ship`, `to <step>`; `deploy` only when applicable | → 9 |
+| 9 | Close out | Any remaining local scratch files deleted | done — start a fresh session (`/clear`) before the next task |
 
 Debug-only edits — extra logging, probes, temporary asserts — are not part of
 the fix. Revert them before step 7 or the worktree stops being trustworthy.
@@ -210,18 +236,19 @@ away, and spend the project's CI run once, later, on a batch of finished work.
 This is not a workaround: the commit is the save point; push and CI are a
 separate decision with a separate cost.
 
-So parking is only ever offered at one moment — **when the Do next has become
-"push"** (Track A step 8, Track B step 8). Before that, the answer to "can I
-park this?" is no: finish the slice and commit first. After that, there is
-nothing left to park. A parked branch uses the explicit `park/<slug>` namespace;
-ordinary `fix/` and `feat/` branches are active work, not parked state.
+So parking is only ever offered at one moment — **at the `┃` release boundary,
+when the Do next has become "push" or "ship"** (Track A step 9, Track B step 8).
+Before that, the answer to "can I park this?" is no: finish the slice and commit
+first. After that, there is nothing left to park. A parked branch uses the
+explicit `park/<slug>` namespace; ordinary `fix/` and `feat/` branches are
+active work, not parked state.
 
-**Park only from a commit point.** Track A step 6 or Track B step 7: checks
-green, worktree clean, push the only thing left. Parking mid-edit is a dirty
-worktree with a nicer name — if the work is not finished,
-`git stash push -u -m "<what it was>"` instead and call it a stash, not a park.
-Never park work committed directly on `main`; stop and ask before changing that
-branch topology.
+**Park only from a commit point.** Track A step 8 (archived & committed, or step
+6/7 for Tier 1) or Track B step 7: checks green, worktree clean, push the only
+thing left. Parking mid-edit is a dirty worktree with a nicer name — if the work
+is not finished, `git stash push -u -m "<what it was>"` instead and call it a
+stash, not a park. Never park work committed directly on `main`; stop and ask
+before changing that branch topology.
 
 To park:
 
@@ -277,17 +304,17 @@ Two consequences for the block:
   each one in a phrase (`park/thumbnail-race — local thumbnail 404s`), not by
   branch name alone. Exclude stale patch-equivalent branches and branches active
   in another worktree.
-- When this session's task reaches its own push step, the push-or-park Do next
-  must account for what is already parked. With N branches waiting, the choice
-  the user actually has is:
-  - **`push` (recommended)** — un-park the batch together with the task just
-    finished (the integration-branch recipe below), one CI run for all of it; or
-  - **`park`** — add it to the lot and keep working.
+- When this session's task reaches its own `┃` release boundary, the push-or-park
+  options must account for what is already parked. With N branches waiting, the
+  choice the user actually has is:
+  - **`Do next (`d`):` `push`** — un-park the batch together with the task just
+    finished (the integration-branch recipe below), one CI run for all of it;
+  - **`Or reply:` `park`** — add it to the lot and keep working (plus `ship` /
+    `to <step>` if releasing the batch now).
 
-  Offer exactly those two keywords, in that order, and say how many branches
-  the batch would carry. `d` does `push`. Do not silently push just the current
-  branch when a lot is waiting; that spends a CI run on one item and leaves the
-  rest rotting.
+  Say how many branches the batch would carry. `d` does `push`. Do not silently
+  push just the current branch when a lot is waiting; that spends a CI run on
+  one item and leaves the rest rotting.
 
 Two rules keep parking honest:
 
