@@ -1671,6 +1671,46 @@ Escalation Tripwires: NONE
     result2 = check_sdd_docs.can_auto_advance(tmp_path)
     assert result2.ok is False
     assert any("Phase result is INCOMPLETE" in r for r in result2.reasons)
+    assert result2.format_text().startswith("HALT:")
+
+
+def test_parse_baton_fields_parses_decisions():
+    text_none = "PHASE RESULT: DONE\nDecisions: NONE\n"
+    assert check_sdd_docs._parse_baton_fields(text_none)["decisions"] == "NONE"
+
+    text_ids = "PHASE RESULT: SOFT_HOLD\nDecisions: D1, D2\n"
+    assert check_sdd_docs._parse_baton_fields(text_ids)["decisions"] == "D1, D2"
+
+    text_md = "PHASE RESULT: SOFT_HOLD\n- **Decisions**: `D1, D2`\n"
+    assert check_sdd_docs._parse_baton_fields(text_md)["decisions"] == "D1, D2"
+
+
+def test_can_auto_advance_accepts_done_and_soft_hold_with_decisions(tmp_path: Path):
+    handoff_file = _setup_can_auto_advance_repo(tmp_path)
+
+    for status_val, decisions_val in [("DONE", "NONE"), ("SOFT_HOLD", "D1")]:
+        handoff_file.write_text(
+            f"""# Handoff: example
+
+**Date:** 2026-08-24
+**Plan:** `docs/dev/plans/2026-08-09-example.md`
+
+PHASE RESULT: {status_val}
+Tasks: [2]
+Verify: pytest tests/test_foo.py -q
+MSW Audit: PASS
+Escalation Tripwires: NONE
+Decisions: {decisions_val}
+""",
+            encoding="utf-8",
+        )
+        _git(tmp_path, "add", ".")
+        _git(tmp_path, "commit", "-m", f"baton {status_val}")
+
+        result = check_sdd_docs.can_auto_advance(tmp_path)
+        assert result.ok is True
+        assert result.exit_code() == 0
+        assert result.format_text() == "AUTO_ADVANCE: OK"
 
 
 def test_can_auto_advance_blocks_on_missing_or_vague_verify_command(tmp_path: Path):

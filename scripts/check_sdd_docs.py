@@ -2042,6 +2042,7 @@ def _parse_baton_fields(text: str) -> dict[str, str]:
         "verify": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Verify(?:\*\*)?:\s*([^\r\n]+)",
         "msw_audit": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?MSW Audit(?:\*\*)?:\s*([^\r\n]+)",
         "escalation_tripwires": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Escalation Tripwires?(?:\*\*)?:\s*([^\r\n]+)",
+        "decisions": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Decisions?(?:\*\*)?:\s*([^\r\n]+)",
         "telemetry": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Telemetry(?:\*\*)?:\s*([^\r\n]+)",
         "starvation": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Starvation(?:\*\*)?:\s*([^\r\n]+)",
         "commit": r"(?:^|[\r\n])\s*(?:[-*]\s*)?(?:\*\*)?Commit(?:\*\*)?:\s*([^\r\n]+)",
@@ -2533,9 +2534,9 @@ def can_auto_advance(
             reasons.append("Missing `PHASE RESULT:` status in phase baton.")
         else:
             pr_clean = phase_result.strip().upper()
-            if pr_clean not in {"PASS", "DONE"}:
+            if pr_clean not in {"PASS", "DONE", "SOFT_HOLD"}:
                 reasons.append(
-                    f"Phase result is {phase_result.strip()} (expected PASS or DONE)."
+                    f"Phase result is {phase_result.strip()} (expected PASS, DONE, or SOFT_HOLD)."
                 )
 
         verify = fields.get("verify")
