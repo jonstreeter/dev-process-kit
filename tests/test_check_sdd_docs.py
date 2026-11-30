@@ -1735,3 +1735,167 @@ def test_can_auto_advance_blocks_on_contract_authority_change(tmp_path: Path):
     result = check_sdd_docs.can_auto_advance(tmp_path)
     assert result.ok is False
     assert any("Contract registry docs/dev/contracts.json modified" in r for r in result.reasons)
+
+
+def _ledger_pair(
+    root: Path,
+    *,
+    archived: bool = False,
+    plan_status: str = "In progress",
+    spec_status: str = "Approved for implementation",
+    ledger_body: str = "",
+) -> None:
+    prefix = "archive/2026-11/" if archived else ""
+    spec_path = f"docs/dev/specs/{prefix}2026-11-25-ledger-design.md"
+    plan_path = f"docs/dev/plans/{prefix}2026-11-25-ledger.md"
+    _write(
+        root / spec_path,
+        f"# Ledger Spec\n\n**Status:** {spec_status}\n**Plan:** `{plan_path}`\n",
+    )
+    _write(
+        root / plan_path,
+        f"# Ledger Plan\n\n**Status:** {plan_status}\n**Spec:** `{spec_path}`\n{ledger_body}",
+    )
+
+
+def test_decision_ledger_active_plan_allows_pending_and_blocked(tmp_path: Path):
+    ledger = (
+        "\n## Decision Ledger\n\n"
+        "| ID | Task | Commit | Decision / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        "| D1 | 1 | abc1234 | Cache TTL | 5m | 1m, 15m | Easy | PENDING |\n"
+        "| D2 | 2 | def5678 | Auth provider | OAuth | SAML | Hard | blocked |\n"
+    )
+    _ledger_pair(tmp_path, plan_status="In progress", ledger_body=ledger)
+    assert check_sdd_docs.validate_repository(tmp_path) == []
+
+
+def test_decision_ledger_done_and_archived_reject_unratified(tmp_path: Path):
+    ledger = (
+        "\n## Decision Ledger\n\n"
+        "| ID | Task | Commit | Decision / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        "| D1 | 1 | abc1234 | Cache TTL | 5m | 1m | Easy | PENDING |\n"
+        "| D2 | 2 | def5678 | Auth provider | OAuth | SAML | Hard | BLOCKED |\n"
+    )
+    _ledger_pair(
+        tmp_path,
+        archived=True,
+        plan_status="Done",
+        spec_status="Shipped",
+        ledger_body=ledger,
+    )
+    violations = check_sdd_docs.validate_repository(tmp_path)
+    codes = [v.code for v in violations]
+    assert codes == ["unratified-decisions"]
+    assert "D1" in violations[0].message
+    assert "D2" in violations[0].message
+
+
+def test_decision_ledger_done_unarchived_rejects_unratified(tmp_path: Path):
+    ledger = (
+        "\n## Decision Ledger\n\n"
+        "| ID | Task | Commit | Decision / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        "| D1 | 1 | abc1234 | Cache TTL | 5m | 1m | Easy | pending |\n"
+    )
+    _ledger_pair(
+        tmp_path,
+        archived=False,
+        plan_status="Done",
+        spec_status="Approved for implementation",
+        ledger_body=ledger,
+    )
+    violations = check_sdd_docs.validate_repository(tmp_path)
+    assert any(
+        v.code == "unratified-decisions" and "D1" in v.message for v in violations
+    )
+
+
+def test_decision_ledger_done_archived_ratified_and_revised_pass(tmp_path: Path):
+    ledger = (
+        "\n## Decision Ledger\n\n"
+        "| ID | Task | Commit | Decision / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        "| D1 | 1 | abc1234 | Cache TTL | 5m | 1m | Easy | RATIFIED |\n"
+        "| D2 | 2 | def5678 | Auth provider | OAuth | SAML | Easy | revised |\n"
+    )
+    _ledger_pair(
+        tmp_path,
+        archived=True,
+        plan_status="Done",
+        spec_status="Shipped",
+        ledger_body=ledger,
+    )
+    assert check_sdd_docs.validate_repository(tmp_path) == []
+
+
+def test_decision_ledger_rejects_invalid_status(tmp_path: Path):
+    ledger = (
+        "\n## Decision Ledger\n\n"
+        "| ID | Task | Commit | Decision / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        "| D1 | 1 | abc1234 | Cache TTL | 5m | 1m | Easy | MAYBE |\n"
+    )
+    _ledger_pair(tmp_path, plan_status="In progress", ledger_body=ledger)
+    violations = check_sdd_docs.validate_repository(tmp_path)
+    assert [v.code for v in violations] == ["invalid-decision-status"]
+    assert "MAYBE" in violations[0].message
+
+
+def test_decision_ledger_absent_or_empty_table_passes(tmp_path: Path):
+    _ledger_pair(tmp_path, plan_status="In progress", ledger_body="")
+    assert check_sdd_docs.validate_repository(tmp_path) == []
+
+    empty_ledger = (
+        "\n## Decision Ledger\n\n"
+        "| ID | Task | Commit | Decision / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+    )
+    _ledger_pair(
+        tmp_path,
+        archived=True,
+        plan_status="Done",
+        spec_status="Shipped",
+        ledger_body=empty_ledger,
+    )
+    assert check_sdd_docs.validate_repository(tmp_path) == []
+
+
+def test_status_reports_decision_counts_in_json_and_text(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    root = _registry_repo(tmp_path)
+    plan_with = root / "docs/dev/plans/2026-11-25-with-ledger.md"
+    _write(
+        plan_with,
+        "# With Ledger\n\n"
+        "**Status:** In progress\n"
+        "**Spec:** `docs/dev/specs/2026-08-23-widget-design.md`\n\n"
+        "## Decision Ledger\n\n"
+        "| ID | Task | Commit | Decision / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        "| D1 | 1 | abc | A | B | C | Easy | PENDING |\n"
+        "| D2 | 1 | abc | D | E | F | Easy | pending |\n"
+        "| D3 | 2 | def | G | H | I | Hard | BLOCKED |\n"
+        "| D4 | 3 | ghi | J | K | L | Easy | RATIFIED |\n",
+    )
+    plan_zero = root / "docs/dev/plans/2026-11-25-no-ledger.md"
+    _write(
+        plan_zero,
+        "# No Ledger\n\n"
+        "**Status:** In progress\n"
+        "**Spec:** `docs/dev/specs/2026-08-23-widget-design.md`\n",
+    )
+
+    state = check_sdd_docs.repository_status(root)
+    plans_by_path = {p["path"]: p for p in state["plans"]}
+    assert plans_by_path["docs/dev/plans/2026-11-25-with-ledger.md"]["pending_decisions"] == 2
+    assert plans_by_path["docs/dev/plans/2026-11-25-with-ledger.md"]["blocked_decisions"] == 1
+    assert plans_by_path["docs/dev/plans/2026-11-25-no-ledger.md"]["pending_decisions"] == 0
+    assert plans_by_path["docs/dev/plans/2026-11-25-no-ledger.md"]["blocked_decisions"] == 0
+
+    check_sdd_docs._print_status(state)
+    out = capsys.readouterr().out
+    assert "Decisions: 2 pending ratification, 1 blocked" in out
+    assert out.count("Decisions:") == 1

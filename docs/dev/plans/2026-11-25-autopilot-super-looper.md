@@ -1,7 +1,7 @@
 # Autopilot Super Looper & Decision Ratification — Implementation Plan
 
 **Date:** 2026-11-25
-**Status:** Not started
+**Status:** In progress
 <!-- Not started | In progress | Blocked | Done -->
 **Spec:** `docs/dev/specs/2026-11-25-autopilot-super-looper-design.md`
 
@@ -26,7 +26,7 @@ Update status as you go. Keep task numbering stable.
 
 | # | Task | Files | Size | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Add `## Decision Ledger` parsing and ratification validation (`unratified-decisions`, `invalid-decision-status`) to `validate_repository`, plus pending/blocked counts in `status` | `scripts/check_sdd_docs.py`, `tests/test_check_sdd_docs.py` | M | ☐ todo |
+| 1 | Add `## Decision Ledger` parsing and ratification validation (`unratified-decisions`, `invalid-decision-status`) to `validate_repository`, plus pending/blocked counts in `status` | `scripts/check_sdd_docs.py`, `tests/test_check_sdd_docs.py` | M | ✅ done |
 | 2 | Extend `_parse_baton_fields` (`Decisions:`) and update `can_auto_advance` to accept `SOFT_HOLD` alongside `PASS`/`DONE` while halting on `HARD_BLOCK`/`INCOMPLETE` | `scripts/check_sdd_docs.py`, `tests/test_check_sdd_docs.py` | S | ☐ todo |
 | 3 | Update `phase-worker.md` to unify the `PHASE RESULT` baton schema and add `mode: autopilot` 3-tier decision, Ratchet clean-park, and browser verification rules | `docs/dev/workflows/phase-worker.md` | M | ☐ todo |
 | 4 | Update `super-looper.md` with `mode: autopilot`, 3-tier decision policy, sideways pivot eligibility, unattended browser verification, and Morning Brief closeout | `docs/dev/workflows/super-looper.md` | M | ☐ todo |
@@ -80,3 +80,4 @@ Reviewed together with `docs/dev/specs/2026-11-25-autopilot-super-looper-design.
 ## Verification log
 
 - 2026-11-25: `python scripts/check_sdd_docs.py validate` → PASS (spec + plan linked, adversarial review gate recorded).
+- 2026-11-30 (Phase 1): `python -m pytest tests/test_check_sdd_docs.py -q --tb=short` → PASS (82 passed); `python scripts/check_sdd_docs.py validate` → PASS.

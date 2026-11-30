@@ -242,6 +242,109 @@ def _validate_archive_pair(
 
 COMPLETED_SPEC_STATUSES = {"Shipped", "Superseded"}
 COMPLETED_PLAN_STATUSES = {"Done"}
+DECISION_STATUSES = {"PENDING", "BLOCKED", "RATIFIED", "REVISED"}
+UNRATIFIED_DECISION_STATUSES = {"PENDING", "BLOCKED"}
+DECISION_LEDGER_HEADING_RE = re.compile(r"^##\s+Decision Ledger\s*$")
+TABLE_SEP_CELL_RE = re.compile(r"^:?-{2,}:?$")
+
+
+def _split_markdown_row(line: str) -> list[str]:
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|"):
+        stripped = stripped[:-1]
+    return [cell.strip() for cell in stripped.split("|")]
+
+
+def _parse_decision_ledger(lines: list[str]) -> list[dict[str, Any]]:
+    """Parse data rows from a plan's optional ``## Decision Ledger`` table."""
+    in_section = False
+    header: list[str] | None = None
+    in_body = False
+    status_idx = -1
+    id_idx = 0
+    rows: list[dict[str, Any]] = []
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        stripped = raw_line.rstrip("\r\n").strip()
+        if not in_section:
+            if DECISION_LEDGER_HEADING_RE.fullmatch(stripped):
+                in_section = True
+            continue
+        if re.match(r"^#{1,2}\s+", stripped):
+            break
+        if not stripped.startswith("|"):
+            if in_body:
+                break
+            continue
+        cells = _split_markdown_row(stripped)
+        if header is None:
+            header = cells
+            lower_headers = [cell.lower() for cell in header]
+            status_idx = (
+                lower_headers.index("status") if "status" in lower_headers else -1
+            )
+            id_idx = lower_headers.index("id") if "id" in lower_headers else 0
+            continue
+        if not in_body:
+            if cells and all(TABLE_SEP_CELL_RE.fullmatch(cell) for cell in cells):
+                in_body = True
+                continue
+            in_body = True
+        raw_status = cells[status_idx] if (-len(cells) <= status_idx < len(cells)) else ""
+        row_id = (
+            cells[id_idx]
+            if (0 <= id_idx < len(cells) and cells[id_idx])
+            else f"row-{line_no}"
+        )
+        rows.append({"line": line_no, "id": row_id, "status": raw_status})
+    return rows
+
+
+def _validate_decision_ledger(
+    root: Path,
+    path: Path,
+    status: str | None,
+    lines: list[str],
+) -> list[Violation]:
+    if path.name == "_TEMPLATE.md":
+        return []
+    rows = _parse_decision_ledger(lines)
+    if not rows:
+        return []
+    relative = _relative(path, root)
+    violations: list[Violation] = []
+    unratified: list[tuple[int, str]] = []
+    for row in rows:
+        raw_status = str(row["status"])
+        normalized = raw_status.upper()
+        if normalized not in DECISION_STATUSES:
+            expected = ", ".join(sorted(DECISION_STATUSES))
+            violations.append(
+                Violation(
+                    relative,
+                    int(row["line"]),
+                    "invalid-decision-status",
+                    f"decision {row['id']!r} has invalid status {raw_status!r}; "
+                    f"expected one of: {expected}",
+                )
+            )
+            continue
+        if normalized in UNRATIFIED_DECISION_STATUSES:
+            unratified.append((int(row["line"]), str(row["id"])))
+    if ((status in COMPLETED_PLAN_STATUSES) or ("/archive/" in relative)) and unratified:
+        ids = ", ".join(row_id for _, row_id in unratified)
+        violations.append(
+            Violation(
+                relative,
+                unratified[0][0],
+                "unratified-decisions",
+                f"closed or archived plan has unratified decisions: {ids} "
+                "(all rows must be RATIFIED or REVISED)",
+            )
+        )
+    return violations
 
 
 def _validate_archive_required(
@@ -1256,12 +1359,22 @@ def repository_status(
     for path in _markdown_files(root, "plans"):
         if "/archive/" in _relative(path, root):
             continue
-        _, status = _validate_status(root, path, PLAN_STATUSES)
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        _, status = _validate_status(root, path, PLAN_STATUSES, lines)
+        ledger_rows = _parse_decision_ledger(lines)
+        pending_decisions = sum(
+            1 for row in ledger_rows if str(row["status"]).upper() == "PENDING"
+        )
+        blocked_decisions = sum(
+            1 for row in ledger_rows if str(row["status"]).upper() == "BLOCKED"
+        )
         active_plans.append(
             {
                 "path": _relative(path, root),
                 "status": status,
                 "tasks": plan_progress(path),
+                "pending_decisions": pending_decisions,
+                "blocked_decisions": blocked_decisions,
             }
         )
     branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
@@ -1323,6 +1436,15 @@ def _print_status(state: dict[str, Any]) -> None:
             summary = f"{tasks['done']}/{total} done" if total else "no tracker rows"
             extra = f", {tasks['blocked']} blocked" if tasks["blocked"] else ""
             print(f"  [{plan['status']}] {plan['path']} - {summary}{extra}")
+            pending = plan.get("pending_decisions", 0)
+            blocked = plan.get("blocked_decisions", 0)
+            if pending or blocked:
+                parts = []
+                if pending:
+                    parts.append(f"{pending} pending ratification")
+                if blocked:
+                    parts.append(f"{blocked} blocked")
+                print(f"    Decisions: {', '.join(parts)}")
     if state["specs"]:
         print("\nACTIVE SPECS")
         for spec in state["specs"]:
@@ -1602,6 +1724,7 @@ def validate_repository(root: Path) -> list[Violation]:
         )
         violations.extend(link_violations)
         violations.extend(_validate_archive_pair(root, path, target))
+        violations.extend(_validate_decision_ledger(root, path, status, lines))
     violations.extend(_validate_handoffs(root))
     violations.extend(_validate_harnesses(root, repository_files))
     violations.extend(_validate_overlays(repository_files))
