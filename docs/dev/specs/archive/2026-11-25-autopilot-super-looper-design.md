@@ -1,10 +1,10 @@
 # Autopilot Super Looper & Decision Ratification — Design Spec
 
 **Date:** 2026-11-25
-**Status:** Approved for implementation
+**Status:** Shipped
 <!-- Draft | In Review | Approved for implementation | Shipped | Superseded -->
 **Owner:** Jon Streeter
-**Plan:** `docs/dev/plans/2026-11-25-autopilot-super-looper.md`
+**Plan:** `docs/dev/plans/archive/2026-11-25-autopilot-super-looper.md`
 **Scope:** Adds an unattended `autopilot` mode to Super Looper and Handhold with a 3-tier decision policy (Two-Way Door auto-proceed, One-Way Door park + sideways pivot, Holdable defer), an in-plan `## Decision Ledger` table, a pre-verify `ratify` Morning Brief checkpoint, unattended browser verification priority, and Layer 2 enforcement in `scripts/check_sdd_docs.py`. Does not change `bootstrap.py` copy lists, does not add new CLI subcommands, and never authorizes crossing the `┃` release boundary (push, PR, merge, deploy, or archive) unattended.
 
 ---

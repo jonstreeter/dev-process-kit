@@ -1,9 +1,9 @@
 # Autopilot Super Looper & Decision Ratification — Implementation Plan
 
 **Date:** 2026-11-25
-**Status:** In progress
+**Status:** Done
 <!-- Not started | In progress | Blocked | Done -->
-**Spec:** `docs/dev/specs/2026-11-25-autopilot-super-looper-design.md`
+**Spec:** `docs/dev/specs/archive/2026-11-25-autopilot-super-looper-design.md`
 
 ## Summary
 
