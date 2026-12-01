@@ -112,6 +112,7 @@ spec: [path or none]
 phase: [name]
 tasks: [numbers]
 resume: no | yes
+mode: standard | autopilot
 acceptance:
 - [verbatim tracker wording for those tasks]
 files:
@@ -137,7 +138,8 @@ handoff_archive: [this plan's prior baton -> docs/dev/handoffs/archive/YYYY-MM/<
 
 Forbidden in the pack: other phases' bodies, archive notes, the full spec, the
 full plan, the full `AGENTS.md`. A pack that grows to "everything, just in
-case" is a single-session build with extra steps.
+case" is a single-session build with extra steps. `mode:` defaults to
+`standard` when omitted.
 
 `files:` is the phase's write and commit allowlist. Before the first spawn the
 conductor snapshots `git status --short` into `baseline_dirty:` and carries it
@@ -270,7 +272,7 @@ python3 scripts/check_sdd_docs.py can-auto-advance [--plan <path>] [--commit <ha
 
 `can-auto-advance` enforces six non-negotiable safety conditions:
 1. **Clean Worktree:** No uncommitted or dirty files outside git.
-2. **Phase Completion Status:** The phase worker baton explicitly reports `PHASE RESULT: PASS` or `DONE`.
+2. **Phase Completion Status:** The phase worker baton explicitly reports `PHASE RESULT: PASS`, `DONE`, or `SOFT_HOLD`.
 3. **Actionable Verification:** A concrete, non-vague test command was provided in `Verify:` (e.g., rejecting placeholder tokens like `todo`, `none`, or `manual`).
 4. **Clean Escalation Tripwires:** `Escalation Tripwires:` is declared `NONE`.
 5. **Contract Safety:** Changes in the phase commit do not violate mapped contract domains or alter Tier 3 durable contract authorities in `docs/dev/contracts.json` without explicit approval.
@@ -279,6 +281,56 @@ python3 scripts/check_sdd_docs.py can-auto-advance [--plan <path>] [--commit <ha
 **Progression Logic:**
 - If all checks pass (`AUTO_ADVANCE: OK`, exit code 0): The conductor packs the next remaining tracker phase and spawns the next worker immediately.
 - If any check fails (`HALT: <reason>`, exit code 1): Automated progression halts immediately. The conductor prints the blocker reason and prompts the human operator.
+
+### Autopilot mode
+
+Triggered by the Handhold `autopilot` shortcut or a user prompt requesting an
+`autopilot` / unattended run. Autopilot automatically enables
+`auto_advance: on` and sets `mode: autopilot` in every `CONTEXT PACK`.
+
+Autopilot **never crosses the `┃` release boundary** — no push, PR, merge,
+deploy, or archive.
+
+#### 3-Tier Decision Policy (`mode: autopilot`)
+
+1. **Two-Way Door (Reversible):** Minor UX/copy/defaults, internal helper
+   layout, non-contract naming, or implementation choices confined to `files:`.
+   The worker picks the recommended / idiomatic / lowest-blast-radius option
+   (Ponytail ladder), implements and verifies normally, appends a `PENDING` row
+   to the plan's `## Decision Ledger` table (`| ID | Task | Commit | Decision /
+   Ambiguity | Choice Taken | Alternatives | Reversibility | Status |`), and
+   records the IDs in `Decisions:`.
+2. **One-Way Door (Irreversible / Tripwire):** Escalation tripwire fired,
+   auth/tenancy/storage-of-record, Tier 3 contract authority change, missing
+   credentials, destructive external side effect, or verification failure after
+   remediation. The worker does **not** guess; it applies the **Ratchet
+   clean-park rule** (reverts unverified edits to product `files:` so the
+   worktree stays clean on the last green commit, marks the tracker row
+   `⛔ blocked`, appends a `BLOCKED` row to `## Decision Ledger`, commits only
+   the SDD artifacts as `chore(sdd): park blocked task <N>`, and returns
+   `HARD_BLOCK`).
+3. **Holdable:** Opt-in/vendor skips or out-of-scope follow-ups — recorded in
+   `deferred:` and returns `SOFT_HOLD`.
+
+#### Sideways Pivot eligibility (Conductor, `mode: autopilot` only)
+
+- After a clean `HARD_BLOCK` park (verified clean worktree and `accept-gate`
+  pass on the parked SDD commit), inspect remaining `☐ todo` rows in tracker
+  order.
+- A row is pivot-eligible iff **(a)** it does not declare a dependency on any
+  `⛔ blocked` row, and **(b)** none of its `Files` paths overlap any
+  `⛔ blocked` row's `Files`.
+- If an eligible row exists, pack and spawn it; otherwise halt and emit the
+  Morning Brief.
+- **Never pivot** if the worktree is dirty or `accept-gate` failed.
+
+#### Unattended Browser / UI Verification priority (`mode: autopilot` touching UI)
+
+1. Headless CLI runner (e.g. `npx playwright test`) if configured.
+2. Harness browser tool / browser MCP to verify rendered state, console errors,
+   and key flows, recording evidence in the verification log and handoff.
+3. If no browser tool is available in the harness, do not stall — log a
+   `PENDING` visual-verification row in `## Decision Ledger` and continue.
 
 ### Accept-gate
 
@@ -326,16 +378,18 @@ Phase workers emit standardized failure and execution telemetry in their `PHASE 
 - `Verify: <concrete command>` — The exact bounded verification command executed by the worker.
 - `MSW Audit: <details or PASS>` — Confirmation that unneeded code or extra claims were pruned per the MSW invariant audit.
 - `Escalation Tripwires: NONE | FIRED: <trigger>` — Explicit declaration of whether any architectural escalation trigger was encountered.
+- `Decisions: NONE | D1, D2` — Decision Ledger IDs logged during the phase (or `NONE`).
 - Optional `Telemetry: ToolCalls: <N> | Starvation: NONE | <note>` — Execution metrics including tool invocation count, search loop indicators, or missing context notes.
 
 In conversational responses and subagent batons, the worker reports:
 
 ```markdown
-PHASE RESULT: PASS
+PHASE RESULT: DONE | SOFT_HOLD | HARD_BLOCK | INCOMPLETE
 Tasks: [numbers]
 Verify: <concrete command>
 MSW Audit: <details or PASS>
 Escalation Tripwires: NONE | FIRED: <trigger>
+Decisions: NONE | D1, D2
 Telemetry: ToolCalls: <N> | Starvation: NONE | <note>
 Commit: <hash or none>
 Handoff: <path>
@@ -369,7 +423,7 @@ strip trust-boundary validation, data-loss handling, security, accessibility,
 or anything the pack requires. Non-trivial logic leaves one runnable check.
 
 You MAY open:
-- the plan file, to update the tracker, deferred items, and verification log
+- the plan file, to update the tracker, Decision Ledger, deferred items, and verification log
 - files: paths
 - authorities: paths (read before editing mapped code)
 - the handoff you write
@@ -430,22 +484,14 @@ labeled stopgap / patch anyway - then stop.
 Return exactly:
 
 PHASE RESULT: DONE | SOFT_HOLD | HARD_BLOCK | INCOMPLETE
-plan: [path]
-phase: [name]
-tasks: [numbers]
-commit: [hash or none]
-handoff: [path]
-verify: <concrete command>
-msw_audit: <details or PASS>
-escalation_tripwires: NONE | FIRED: <trigger>
-telemetry: ToolCalls: <N> | Starvation: NONE | <note>
-deferred:
-- [item or none]
-hard_block:
-- [item or none]
-verification:
-- [check -> PASS/FAIL]
-next: [next tasks or PLAN_COMPLETE]
+Tasks: [numbers]
+Verify: <concrete command>
+MSW Audit: <details or PASS>
+Escalation Tripwires: NONE | FIRED: <trigger>
+Decisions: NONE | D1, D2
+Telemetry: ToolCalls: <N> | Starvation: NONE | <note>
+Commit: <hash or none>
+Handoff: <path>
 ```
 
 ## The handoff is the next prompt
@@ -506,5 +552,20 @@ archiving is the owner's call.
 3. Halt and report: phases run, commits, leftovers.
 4. Hand control back to [`handhold.md`](handhold.md) at Track A step 7 (full
    verify). Push, deploy, and archive are its steps, not this workflow's.
+
+### Morning Brief closeout (`mode: autopilot`)
+
+When `mode: autopilot` completes all phases or no unblocked rows remain, emit a
+**Morning Brief**:
+
+1. Summary of phases completed, commits landed, and any blocked or skipped rows.
+2. Numbered table or list of all `PENDING` and `BLOCKED` `## Decision Ledger`
+   rows with their commit hashes.
+3. Verification and browser/UI evidence summary.
+4. Hand control to [`handhold.md`](handhold.md) at Track A step **6.5
+   (`ratify`)** when any `PENDING` or `BLOCKED` rows exist (or `autopilot`
+   ran), otherwise step 7 (`verify`). Note that
+   `python3 scripts/check_sdd_docs.py validate` blocks marking the plan `Done`
+   or archiving until all `## Decision Ledger` rows are `RATIFIED` or `REVISED`.
 
 > **Project extension:** if `docs/dev/project/workflows/super-looper.md` exists, read it after this file. It adds project facts and never overrides this file.

@@ -123,7 +123,7 @@ code, docs, tests, or git with the five-line block defined in
 [`docs/dev/workflows/handhold.md`](docs/dev/workflows/handhold.md), and read that
 file first rather than reconstructing the block from memory. It says where the
 work is, the single next action, and whether it is safe to start something
-else, and it defines the short replies (`d`, `dd`, `to <step>`, `ship`, `p`). "Handhold off" turns
+else, and it defines the short replies (`d`, `dd`, `to <step>`, `autopilot`, `ship`, `p`). "Handhold off" turns
 it off again.
 
 ## Building an Approved Plan

@@ -26,6 +26,15 @@ Update status as you go. Keep task numbering stable.
 
 Status values: ☐ todo · ▶ in progress · ✅ done · ⛔ blocked.
 
+## Decision Ledger
+
+Record reversible choices taken during `autopilot` runs (`PENDING`) and parked
+One-Way Door blockers (`BLOCKED`). All rows must be `RATIFIED` or `REVISED`
+before the plan can be marked `Done` or archived.
+
+| ID | Task | Commit | Decision / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+
 ## Test plan
 
 - **Unit:** what to test and where.

@@ -5,8 +5,9 @@
 > the single next action — including when to commit, archive, push, park, ship,
 > or deploy, and whether it is safe to start a second task. The user replies `d`
 > for the recommended move, `dd` to run up to the local/remote boundary (`┃`),
-> `to <step>` to proceed through a chosen stage, `ship` to run everything after
-> `┃`, or a listed action keyword (`commit`, `push`, `PR`, `deploy`, `park`).
+> `to <step>` to proceed through a chosen stage, `autopilot` to run an approved
+> plan unattended through `ratify`, `ship` to run everything after `┃`, or a
+> listed action keyword (`commit`, `push`, `PR`, `deploy`, `park`).
 > Every harness activates it the same way: `AGENTS.md` carries the always-on
 > instruction and each adapter points back here.
 
@@ -69,9 +70,12 @@ Rules:
   touches code, docs, tests, or git. Not to pure question-answering. It costs
   tokens on every turn, so it is never on by default.
 - **Adapt the Map to the active track and tier.** Omit stages that do not apply:
-  Tier 1 patches omit `plan` and `archive`; repos without a deploy step omit
-  `deploy`; Track B bug fixes use `repro → cause → fix → test → commit ┃ push → pr → merge → deploy`.
-  Every stage shown on the **Map** is a valid target for `to <step>`.
+  Tier 1 patches omit `plan`, `ratify`, and `archive`; show `ratify` (step 6.5)
+  whenever `autopilot` ran or the plan's `## Decision Ledger` has any `PENDING`
+  or `BLOCKED` rows (omit it for standard runs with no pending decisions); repos
+  without a deploy step omit `deploy`; Track B bug fixes use
+  `repro → cause → fix → test → commit ┃ push → pr → merge → deploy`. Every
+  stage shown on the **Map** is a valid target for `to <step>`.
 - **`Do next (`d`):`** holds **exactly one** recommended action — the exact move
   that replying `d` executes. Never dangle "reply `d`" at the end of a
   multi-option line. If two options are genuinely equal, pick one for
@@ -82,8 +86,8 @@ Rules:
 - Give the literal command when one exists, not a description of it.
 - Keep the block compact — those lines only, plus **`Parked:`** when parked work
   exists. Anything longer belongs in the body of the response.
-- **Action keywords** are `commit`, `push`, `PR`, `ship`, `deploy`, `park`, and
-  `to <step>`.
+- **Action keywords** are `commit`, `push`, `PR`, `ship`, `deploy`, `park`,
+  `autopilot`, and `to <step>`.
 - Never write **`Do next`** as `nothing — or <command>`. If a command remains, it
   is the recommended action (or an **`Or reply:`** option). `nothing` is valid only with
   **Decision** `🟢 none — workflow complete`.
@@ -120,6 +124,7 @@ from the **Map**):
 | `d` | Do the single action on **`Do next (`d`):`**, then show a fresh block. |
 | `dd` | Keep doing local steps up to `┃` without asking again — stop before anything leaves the machine (push, PR, deploy, force-push, anything destructive), costs money, or needs a decision. |
 | `to <step>` | Run every step on the **Map** from 🔵 **current** **through `<step>`** and stop there (e.g. `to commit`, `to archive`, `to pr`, `to merge`, `to deploy`). Naming a stage past `┃` is explicit consent for every step up to and including that stage (including CI cost and deploy if reached). Halt immediately on the first red check, conflict, tripwire, refused command, or `🔴 needed` decision. |
+| `autopilot` | Engage [`super-looper.md`](super-looper.md) in `mode: autopilot` (`auto_advance: on`). Drive all remaining independent tracker rows through Track A steps 4–6 without pausing for routine confirmation, applying the 3-tier decision policy (Two-Way Door auto-proceed + Decision Ledger logging, One-Way Door clean-park + sideways pivot) and unattended browser verification, then stop at **`ratify`** (before `verify`, `archive`, and `┃`). Never crosses `┃`. |
 | `commit` | Commit the current worktree, only if `commit` was listed. |
 | `push` | Push (current branch or parked batch, as written), only if `push` was listed. |
 | `PR` | Open, mark ready, or merge the PR as written, only if `PR` was listed. |
@@ -156,7 +161,8 @@ decides whether steps 2–3 apply at all. Tier 1 work starts at step 4.
 | 3 | Plan (tier 2+) | `docs/dev/plans/YYYY-MM-DD-<slug>.md` with a numbered tracker; review gate passed | **commit the spec+plan** → 4 |
 | 4 | Build one slice | One tracker task compiles and does something visible. With an approved plan, [`super-looper.md`](super-looper.md) runs 4–6 | → 5 |
 | 5 | Verify the slice | Smallest relevant check green (`workflows/verify.md`) | → 6 |
-| 6 | Commit the slice | `feat(<area>): …`; tick the task in the plan tracker | more tasks? → 4, else → 7 |
+| 6 | Commit the slice | `feat(<area>): …`; tick the task in the plan tracker | more tasks? → 4, else → 6.5 (if `autopilot` / pending decisions) or 7 |
+| 6.5 | Ratify (`autopilot`) | Shown when `autopilot` ran or the plan's `## Decision Ledger` has any `PENDING` or `BLOCKED` rows (omitted for Tier 1 patches or standard runs with no pending decisions). Review the Morning Brief, ratify or revise every `PENDING`/`BLOCKED` row, and test/tweak locally; `check_sdd_docs.py validate` blocks `archive` while any row is `PENDING` or `BLOCKED` | → 7 |
 | 7 | Full verify | The complete `workflows/verify.md` loop | → 8 |
 | 8 | Archive (tier 2+) | Spec `Status: Shipped`, plan `Status: Done`, both moved to `archive/`, handoff archived, scratch files deleted, `python3 scripts/check_sdd_docs.py validate` green; committed on the feature branch (final local step before `┃`) | → 9 |
 | 9 | Push & PR — or park (`┃`) | `push` (or `ship` to run steps 9–10 in one go); open PR as a draft while iterating, `PR` before merge. `Or reply:` offers `park` (defer push), `ship` (everything past `┃`), and `to <step>` (`to pr`, `to merge`, `to deploy`). Whether the change needs a CI run is project policy, defined in the overlay | → 10 |
@@ -180,6 +186,8 @@ Start it **in this turn**, without waiting for `d`, when any of these hold:
 - The spec and plan were just committed and the request was to build, not to
   stop at the plan.
 - The user replied `d` or `dd` and **Do next** is Super Looper.
+- The user replied `autopilot` on an approved plan with tracker rows left
+  (engages `mode: autopilot` with `auto_advance: on`).
 - The user asked to build, implement, continue, or resume the plan, and step 3
   is done.
 - Session start finds exactly one `Status: In progress` plan with tracker rows
@@ -196,19 +204,29 @@ dirt overlapping the plan's next `Files`, or when a conductor is already
 running for that plan. Where the harness cannot spawn a fresh worker session,
 Super Looper refuses — say so rather than building the phases here.
 
-When running under [`super-looper.md`](super-looper.md) with Auto-Advance, the
-conductor evaluates `python3 scripts/check_sdd_docs.py can-auto-advance` after
-each verified phase and continues through remaining tracker rows automatically
-without prompting for `d` on every step, halting only for escalation tripwires
-or test failures. Handhold Decision reflects `none — Super Looper auto-advancing`.
+When running under [`super-looper.md`](super-looper.md) with Auto-Advance or
+`mode: autopilot`, the conductor evaluates
+`python3 scripts/check_sdd_docs.py can-auto-advance` after each verified phase
+and continues through remaining independent tracker rows automatically without
+prompting for `d` on every step, halting only for escalation tripwires or test
+failures (in `autopilot`, clean-parking One-Way Doors and pivoting sideways when
+eligible). Handhold Decision reflects `none — Super Looper auto-advancing`.
+
+When Super Looper returns from `autopilot` with `PENDING` or `BLOCKED`
+decisions, Handhold presents the Morning Brief and stops at step 6.5 (`ratify`)
+with `Decision: 🔴 needed — ratify N autopilot decision(s)`. The user ratifies
+or revises each row and tests/tweaks locally before moving to `7 full verify` →
+`8 archive` → `┃`. `python3 scripts/check_sdd_docs.py validate` blocks `archive`
+while any `## Decision Ledger` row is `PENDING` or `BLOCKED`.
 
 When it returns:
 
 | Result | Handhold step |
 | --- | --- |
-| `PLAN_COMPLETE` | → 7 Full verify |
+| `PLAN_COMPLETE` (no pending decisions) | → 7 Full verify |
+| `PLAN_COMPLETE` / `AUTOPILOT_STOP` with `PENDING` or `BLOCKED` decisions | → 6.5 Ratify; present Morning Brief, **Decision:** `🔴 needed — ratify N autopilot decision(s)` |
 | `HARD_BLOCK` / `INCOMPLETE` | stop; **Do next** is the decision it reported, **Decision: needed** |
-| still looping | do not steal the loop; one status line, **Decision: none — Super Looper continues** (or `none — Super Looper auto-advancing` in Auto-Advance mode) |
+| still looping | do not steal the loop; one status line, **Decision: none — Super Looper continues** (or `none — Super Looper auto-advancing` in Auto-Advance / `autopilot` mode) |
 
 ## Track B — bug fix
 
