@@ -210,7 +210,8 @@ subagents waste tokens without adding capability:
   top-tier model.
 - **CLI runners over persistent heavy MCP servers.** Prefer zero-idle-token CLI
   test runners (such as `npx playwright test`) for verification; keep heavy
-  interactive MCP servers (`browsermcp`) disabled unless actively debugging UI.
+  interactive MCP servers (`browsermcp`) disabled unless actively debugging UI
+  or running `autopilot` UI verification when no CLI browser runner exists.
 - **Keep `AGENTS.md` lean.** Put domain reference prose, architecture notes, and
   CI policy in `docs/dev/project/` overlays so they load on demand rather than on
   every turn.
