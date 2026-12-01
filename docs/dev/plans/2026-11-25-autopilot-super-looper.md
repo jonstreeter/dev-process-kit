@@ -28,7 +28,7 @@ Update status as you go. Keep task numbering stable.
 | --- | --- | --- | --- | --- |
 | 1 | Add `## Decision Ledger` parsing and ratification validation (`unratified-decisions`, `invalid-decision-status`) to `validate_repository`, plus pending/blocked counts in `status` | `scripts/check_sdd_docs.py`, `tests/test_check_sdd_docs.py` | M | ✅ done |
 | 2 | Extend `_parse_baton_fields` (`Decisions:`) and update `can_auto_advance` to accept `SOFT_HOLD` alongside `PASS`/`DONE` while halting on `HARD_BLOCK`/`INCOMPLETE` | `scripts/check_sdd_docs.py`, `tests/test_check_sdd_docs.py` | S | ✅ done |
-| 3 | Update `phase-worker.md` to unify the `PHASE RESULT` baton schema and add `mode: autopilot` 3-tier decision, Ratchet clean-park, and browser verification rules | `docs/dev/workflows/phase-worker.md` | M | ☐ todo |
+| 3 | Update `phase-worker.md` to unify the `PHASE RESULT` baton schema and add `mode: autopilot` 3-tier decision, Ratchet clean-park, and browser verification rules | `docs/dev/workflows/phase-worker.md` | M | ✅ done |
 | 4 | Update `super-looper.md` with `mode: autopilot`, 3-tier decision policy, sideways pivot eligibility, unattended browser verification, and Morning Brief closeout | `docs/dev/workflows/super-looper.md` | M | ☐ todo |
 | 5 | Update `handhold.md`, `plans/_TEMPLATE.md`, `docs/dev/README.md`, `AGENTS.md`, and `template/AGENTS.md` with `autopilot`, Track A step 6.5 (`ratify`), and the Decision Ledger table | `docs/dev/workflows/handhold.md`, `docs/dev/plans/_TEMPLATE.md`, `docs/dev/README.md`, `AGENTS.md`, `template/AGENTS.md` | M | ☐ todo |
 | 6 | Full verification sweep: pytest, ruff, mypy, `check_sdd_docs.py validate`, and shipped-file fixer tests | `tests/test_check_sdd_docs.py`, `tests/test_bootstrap.py` | S | ☐ todo |
@@ -82,3 +82,4 @@ Reviewed together with `docs/dev/specs/2026-11-25-autopilot-super-looper-design.
 - 2026-11-25: `python scripts/check_sdd_docs.py validate` → PASS (spec + plan linked, adversarial review gate recorded).
 - 2026-11-30 (Phase 1): `python -m pytest tests/test_check_sdd_docs.py -q --tb=short` → PASS (82 passed); `python scripts/check_sdd_docs.py validate` → PASS.
 - 2026-11-30 (Phase 2): `python -m pytest tests/test_check_sdd_docs.py -q --tb=short` → PASS (84 passed); `python scripts/check_sdd_docs.py validate` → PASS.
+- 2026-11-30 (Phase 3): `python -m pytest tests/test_bootstrap.py -k shipped_files_pass -q --tb=short` → PASS (1 passed); `python scripts/check_sdd_docs.py validate` → PASS.

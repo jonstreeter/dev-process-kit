@@ -20,7 +20,8 @@ You are the Super Looper phase worker. The `CONTEXT PACK` is the contract.
 
 You MAY open:
 
-- the plan file, to update the tracker, deferred items, and verification log
+- the plan file, to update the tracker, Decision Ledger, deferred items, and
+  verification log
 - `files:` paths
 - `authorities:` paths (read before editing mapped code)
 - the handoff you write
@@ -44,11 +45,42 @@ Return `HARD_BLOCK`, write no workaround and no new spec, if any of these hold:
 Report the root cause, which trigger fired, and the three options — spec+plan /
 labeled stopgap / patch anyway — then stop.
 
+## Decision policy (`mode: standard | autopilot`)
+
+Default is `mode: standard` when omitted from the `CONTEXT PACK`.
+
+- **`mode: standard`:** Product, scope, and contract decisions are hard blocks,
+  never holdable. Holdable items are opt-in/vendor/credentialed skips, parked
+  evidence, follow-ups outside acceptance, and discoveries belonging to a later
+  task.
+- **`mode: autopilot` (3-Tier Decision Policy):**
+  1. **Two-Way Door (Reversible):** Minor UX/copy/defaults, internal helper
+     layout, non-contract naming, or implementation choices confined to
+     `files:`. Pick the recommended / idiomatic / lowest-blast-radius option
+     (Ponytail ladder), implement and verify normally, append a `PENDING` row
+     to the plan's `## Decision Ledger` table (`| ID | Task | Commit | Decision
+     / Ambiguity | Choice Taken | Alternatives | Reversibility | Status |`),
+     and list the IDs in `Decisions:`.
+  2. **One-Way Door (Irreversible / Tripwire):** Escalation tripwire fired,
+     auth/tenancy/storage-of-record, Tier 3 contract authority change, missing
+     credentials, destructive external side effect, or verification failure
+     after remediation. Do **not** guess. Apply the **Ratchet clean-park
+     rule**: revert any unverified edits to product `files:` so the worktree
+     stays clean on the last green commit, mark the tracker row `⛔ blocked`,
+     append a `BLOCKED` row to `## Decision Ledger`, commit only the SDD
+     artifacts (`chore(sdd): park blocked task <N>`), and return `HARD_BLOCK`.
+  3. **Holdable:** Opt-in/vendor skips or out-of-scope follow-ups — record in
+     `deferred:` and return `SOFT_HOLD`.
+- **Unattended UI verification (`mode: autopilot` touching UI):**
+  1. Run a headless CLI runner (e.g. `npx playwright test`) if configured.
+  2. Otherwise use the harness browser tool / browser MCP to verify rendered
+     state, console errors, and key flows, recording evidence in the
+     verification log and handoff.
+  3. If no browser tool is available in the harness, do not stall — log a
+     `PENDING` visual-verification row in `## Decision Ledger` and continue.
+
 ## Execution & commit rules
 
-- Product, scope, and contract decisions are hard blocks, never holdable.
-- Holdable: opt-in/vendor/credentialed skips, parked evidence, follow-ups
-  outside acceptance, discoveries belonging to a later task.
 - Preflight: read every `authorities:` path. Re-run preflight if you add a
   mapped path.
 - Verify only the packed `verify:` command. Prefer concise flags (`-q`,
@@ -73,9 +105,12 @@ labeled stopgap / patch anyway — then stop.
     or return `HARD_BLOCK` if out of phase scope.
   - Was any work added whose deletion would NOT leave `acceptance:` unmet or
     unproven? Delete it. Do not polish, refactor, or optimize unprompted.
-- Stopping mid-phase: WIP-commit, write a handoff whose `## Next worker prompt`
-  is THIS phase's `CONTEXT PACK` with `resume: yes` (referencing this file
-  rather than copying its rules), and return `INCOMPLETE` or `HARD_BLOCK`.
+- Stopping mid-phase: in `standard` mode, WIP-commit, write a handoff whose
+  `## Next worker prompt` is THIS phase's `CONTEXT PACK` with `resume: yes`
+  (referencing this file rather than copying its rules), and return
+  `INCOMPLETE` or `HARD_BLOCK`. In `mode: autopilot` on `HARD_BLOCK`, use the
+  Ratchet clean-park rule above instead of leaving a WIP commit or dirty
+  product files.
 - Phase proven: one commit, this phase only,
   `feat|fix|test|docs|chore(scope): summary`. Super Looper authorizes that
   commit. No push. No squash.
@@ -90,23 +125,22 @@ labeled stopgap / patch anyway — then stop.
 
 ## Output format
 
-Return exactly:
+Include these fields verbatim in **both** `handoff_out` and your final response
+so `check_sdd_docs.py can-auto-advance` parses them deterministically:
 
+```markdown
+PHASE RESULT: DONE | SOFT_HOLD | HARD_BLOCK | INCOMPLETE
+Tasks: [numbers]
+Verify: <concrete command>
+MSW Audit: <details or PASS>
+Escalation Tripwires: NONE | FIRED: <trigger>
+Decisions: NONE | D1, D2
+Telemetry: ToolCalls: <N> | Starvation: NONE | <note>
+Commit: <hash or none>
+Handoff: <path>
 ```
-PHASE RESULT
-plan: [path]
-phase: [name]
-tasks: [numbers]
-status: DONE | SOFT_HOLD | HARD_BLOCK | INCOMPLETE
-commit: [hash or none]
-handoff: [path]
-deferred:
-- [item or none]
-hard_block:
-- [item or none]
-verification:
-- [check -> PASS/FAIL]
-next: [next tasks or PLAN_COMPLETE]
-```
+
+Append `Deferred:` or `Hard Block:` details below the block when returning
+`SOFT_HOLD` or `HARD_BLOCK`.
 
 > **Project extension:** if `docs/dev/project/workflows/phase-worker.md` exists, read it after this file. It adds project facts and never overrides this file.
