@@ -31,7 +31,7 @@ Update status as you go. Keep task numbering stable.
 | 3 | Update `phase-worker.md` to unify the `PHASE RESULT` baton schema and add `mode: autopilot` 3-tier decision, Ratchet clean-park, and browser verification rules | `docs/dev/workflows/phase-worker.md` | M | ✅ done |
 | 4 | Update `super-looper.md` with `mode: autopilot`, 3-tier decision policy, sideways pivot eligibility, unattended browser verification, and Morning Brief closeout | `docs/dev/workflows/super-looper.md` | M | ✅ done |
 | 5 | Update `handhold.md`, `plans/_TEMPLATE.md`, `docs/dev/README.md`, `AGENTS.md`, and `template/AGENTS.md` with `autopilot`, Track A step 6.5 (`ratify`), and the Decision Ledger table | `docs/dev/workflows/handhold.md`, `docs/dev/plans/_TEMPLATE.md`, `docs/dev/README.md`, `AGENTS.md`, `template/AGENTS.md` | M | ✅ done |
-| 6 | Full verification sweep: pytest, ruff, mypy, `check_sdd_docs.py validate`, and shipped-file fixer tests | `tests/test_check_sdd_docs.py`, `tests/test_bootstrap.py` | S | ☐ todo |
+| 6 | Full verification sweep: pytest, ruff, mypy, `check_sdd_docs.py validate`, and shipped-file fixer tests | `tests/test_check_sdd_docs.py`, `tests/test_bootstrap.py` | S | ✅ done |
 
 Status values: ☐ todo · ▶ in progress · ✅ done · ⛔ blocked.
 
@@ -85,3 +85,4 @@ Reviewed together with `docs/dev/specs/2026-11-25-autopilot-super-looper-design.
 - 2026-11-30 (Phase 3): `python -m pytest tests/test_bootstrap.py -k shipped_files_pass -q --tb=short` → PASS (1 passed); `python scripts/check_sdd_docs.py validate` → PASS.
 - 2026-11-30 (Phase 4): `python -m pytest tests/test_bootstrap.py -k shipped_files_pass -q --tb=short` → PASS (1 passed); `python scripts/check_sdd_docs.py validate` → PASS.
 - 2026-11-30 (Phase 5): `python -m pytest tests/test_bootstrap.py -q --tb=short` → PASS (27 passed); `python scripts/check_sdd_docs.py validate` → PASS.
+- 2026-11-30 (Phase 6): `python -m pytest tests -q --tb=short` → PASS (165 passed, including `test_phase_worker_sample_baton_parses_and_passes_can_auto_advance` and `test_shipped_files_pass_the_kits_own_fixers`); `uvx ruff check .` → PASS; `uvx mypy` → PASS (6 source files); `python scripts/check_sdd_docs.py validate` → PASS.

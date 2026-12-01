@@ -1939,3 +1939,68 @@ def test_status_reports_decision_counts_in_json_and_text(
     out = capsys.readouterr().out
     assert "Decisions: 2 pending ratification, 1 blocked" in out
     assert out.count("Decisions:") == 1
+
+
+def test_phase_worker_sample_baton_parses_and_passes_can_auto_advance(tmp_path: Path):
+    phase_worker = (
+        Path(__file__).parents[1] / "docs" / "dev" / "workflows" / "phase-worker.md"
+    )
+    text = phase_worker.read_text(encoding="utf-8")
+    _, _, output_section = text.partition("## Output format")
+    assert output_section, "phase-worker.md missing ## Output format section"
+    _, _, fenced = output_section.partition("```markdown\n")
+    sample_block, sep, _ = fenced.partition("\n```")
+    assert sep, "phase-worker.md missing fenced markdown baton sample"
+
+    expected_keys = {
+        "phase_result",
+        "tasks",
+        "verify",
+        "msw_audit",
+        "escalation_tripwires",
+        "decisions",
+        "telemetry",
+        "commit",
+        "handoff",
+    }
+    parsed_sample = check_sdd_docs._parse_baton_fields(sample_block)
+    assert expected_keys <= set(parsed_sample)
+
+    concrete = sample_block
+    replacements = [
+        ("DONE | SOFT_HOLD | HARD_BLOCK | INCOMPLETE", "DONE"),
+        ("[numbers]", "[1]"),
+        ("<concrete command>", "pytest tests/test_foo.py -q"),
+        ("<details or PASS>", "PASS"),
+        ("NONE | FIRED: <trigger>", "NONE"),
+        ("NONE | D1, D2", "D1"),
+        ("ToolCalls: <N> | Starvation: NONE | <note>", "ToolCalls: 12 | Starvation: NONE"),
+        ("<hash or none>", "HEAD"),
+        ("<path>", "docs/dev/handoffs/2026-08-24-example.md"),
+    ]
+    for placeholder, value in replacements:
+        assert placeholder in concrete, f"Missing expected placeholder: {placeholder}"
+        concrete = concrete.replace(placeholder, value, 1)
+
+    parsed_concrete = check_sdd_docs._parse_baton_fields(concrete)
+    assert expected_keys <= set(parsed_concrete)
+    assert parsed_concrete["phase_result"] == "DONE"
+    assert parsed_concrete["decisions"] == "D1"
+    assert parsed_concrete["tool_calls"] == "12"
+    assert parsed_concrete["starvation"] == "NONE"
+
+    handoff_file = _setup_can_auto_advance_repo(tmp_path)
+    handoff_file.write_text(
+        "# Handoff: example\n\n"
+        "**Date:** 2026-08-24\n"
+        "**Plan:** `docs/dev/plans/2026-08-09-example.md`\n\n"
+        f"{concrete}\n",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "phase worker sample baton")
+
+    result = check_sdd_docs.can_auto_advance(tmp_path)
+    assert result.ok is True
+    assert result.exit_code() == 0
+    assert result.format_text() == "AUTO_ADVANCE: OK"
