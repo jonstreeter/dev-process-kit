@@ -247,8 +247,15 @@ while required work remains:
 closeout
 ```
 
-Do not retry a failed phase unless the user says to — except for the single
-automated remediation attempt above, for a deterministic verification failure.
+Do not retry a failed phase unless the user says to — except for the automated
+remediation attempts above (one by default, or the owner's `max_remediations`),
+for a deterministic verification failure.
+
+A failure **signature** is the first failing check plus its normalized error
+line (test id and assertion/exception message, with paths, timestamps, and
+addresses stripped). Two consecutive identical signatures mean the remediation
+changed nothing that matters, so the loop halts as stalled rather than spending
+the remaining budget.
 
 ### Owner-declared ceilings and run limits
 
