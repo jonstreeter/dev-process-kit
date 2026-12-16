@@ -23,6 +23,7 @@ this work belongs to, then run all verification checks in order. Stop and report
 ```
 - All tests must pass
 - Any test failure is a BLOCKER
+- For bug fixes, confirm the new regression check failed before the fix (red → green), not only that the suite passes after
 - Report coverage if `--cov` flag is available
 
 ### Process checks

@@ -131,6 +131,8 @@ agents:
 prior:
 - [HEAD commit hash]
 - [in-progress leftovers if resume=yes]
+dead_ends:
+- [approaches already tried and disproven, if resume=yes or remediation=yes; omit if none]
 next_after: [following task numbers and one-line titles only]
 handoff_out: docs/dev/handoffs/YYYY-MM-DD-<slug>.md
 handoff_archive: [this plan's prior baton -> docs/dev/handoffs/archive/YYYY-MM/<file>, or none]
@@ -221,16 +223,22 @@ while required work remains:
     pack <- copy Next worker prompt if fresh, else rebuild
     mark packed tasks in progress; plan Status = In progress
     remediations <- 0
+    max_rem <- owner max_remediations if declared, else 1
+    prior_failure <- none
     while true:
         spawn one fresh worker with pack + phase-worker rules
         artifact-gate the PHASE RESULT
         artifact-gate fail | HARD_BLOCK | INCOMPLETE -> report and halt
         out_of_band_verify <- conductor itself runs the packed verify: command
         if out_of_band_verify passes: break
-        if remediations == 0:
-            remediations <- 1
-            pack <- pack + "remediation: yes" + the failing output's tail,
-                    with the instruction to fix the failure without widening files:
+        if out_of_band_verify.signature == prior_failure:
+            HARD_BLOCK (stalled: identical verification failure) -> report and halt
+        if remediations < max_rem:
+            remediations <- remediations + 1
+            prior_failure <- out_of_band_verify.signature
+            pack <- pack + "remediation: yes" + structured expected/saw + failing output tail
+                    + dead_ends (prior failed approaches), with the instruction to fix the
+                    failure without widening files: or weakening test assertions
             continue
         HARD_BLOCK (verification failed after remediation) -> report and halt
     gate pass on DONE | SOFT_HOLD -> one status line; last_handoff <- result.handoff
@@ -239,8 +247,15 @@ while required work remains:
 closeout
 ```
 
-Do not retry a failed phase unless the user says to — except for the single
-automated remediation attempt above, for a deterministic verification failure.
+Do not retry a failed phase unless the user says to — except for the automated
+remediation attempts above (one by default, or the owner's `max_remediations`),
+for a deterministic verification failure.
+
+A failure **signature** is the first failing check plus its normalized error
+line (test id and assertion/exception message, with paths, timestamps, and
+addresses stripped). Two consecutive identical signatures mean the remediation
+changed nothing that matters, so the loop halts as stalled rather than spending
+the remaining budget.
 
 ### Owner-declared ceilings and run limits
 
@@ -461,8 +476,10 @@ labeled stopgap / patch anyway - then stop.
 - If acceptance requires an unlisted path, do not edit it. Return HARD_BLOCK so
   the conductor can repack ownership explicitly.
 - Remediation: if the pack says remediation: yes, fix only the attached
-  verification failure. Do not widen files:. Commit the fix as
-  fix(scope): resolve verification failure.
+  expected vs saw verification failure without repeating any listed dead_ends:.
+  Do not widen files:. Never weaken, delete, or skip (skip/xfail) existing or
+  contract test assertions to get green - if the test itself is wrong, return
+  HARD_BLOCK. Commit the fix as fix(scope): resolve verification failure.
 - MSW invariant audit: before committing and writing the baton, audit the git
   diff and verification output against the pack's acceptance criteria:
   - Is any required behavior still unmet or unproven? Remediate within files:

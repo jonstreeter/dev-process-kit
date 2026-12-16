@@ -83,6 +83,19 @@ If the rule represents architecture nuance, design philosophy, or human preferen
 
 *Why:* Context is paid for only when actively relevant to the files being edited.
 
+### Failure-to-Layer Routing
+
+Before distilling a lesson, match the failure symptom to the kit layer that owns the fix — do not patch a weak check or a starved context pack with prose:
+
+| Symptom | Root layer | Where the fix belongs |
+| --- | --- | --- |
+| Agent couldn't find contracts, signatures, or tools | Harness (context/tools) | `CONTEXT PACK`, `contracts.json`, or `docs/dev/project/` overlay |
+| Agent repeated an already-disproven approach | Harness (memory) | Handoff `## Dead ends (do not retry)` / `dead_ends:` in `CONTEXT PACK` |
+| Agent touched forbidden paths or ignored a prose rule | Harness (walls) | Layer 2 test, pre-commit hook, or `scripts/` guard |
+| Agent reported "done" without proof or weakened a test | Loop (verification) | Stricter `verify:` command, red-first regression test, or `accept-gate` |
+| Retries burned budget on the same error | Loop (exits) | Stall exit (`expected` vs `saw` + halt on identical failure) |
+| One phase broke multiple unrelated subsystems | Plan (scope/grain) | Split tracker rows where things fail separately |
+
 ### The Forbidden Anti-Pattern: Core `AGENTS.md` Bloat
 Do not add domain rules, library preferences, or procedural reminders to `AGENTS.md` or `CLAUDE.md`. `AGENTS.md` is strictly limited to:
 - The repo map.
@@ -104,9 +117,10 @@ Rules accumulate and rot unless actively managed. Whenever recording distilled f
      - Halt and clarify if the contradiction is ambiguous.
      - If the correction supersedes the old rule, delete or update the obsolete rule in the overlay.
      - Never keep contradictory instructions active simultaneously.
-3. **Pruning Stale Rules:**
+3. **Pruning Stale Rules & Model-Upgrade Decay Check:**
    - When a prose rule in an overlay is successfully compiled into a deterministic test or hook, prune the prose rule from the overlay.
    - Periodically review domain overlays during milestone cleanups to retire rules rendered obsolete by refactoring.
+   - **Model-Upgrade Decay Check:** Rules and hooks encode bets about model weaknesses that go stale when the primary model upgrades. On a major model upgrade, audit `docs/dev/project/` overlays and custom hooks on a branch: identify which weakness each rule was added for, test removing it against your test suite and representative tasks, and delete any rule whose removal performs the same or better (keep and document why if worse).
 
 ---
 

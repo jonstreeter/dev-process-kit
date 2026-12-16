@@ -79,6 +79,6 @@ Be a lazy senior dev: lazy means efficient, not careless. Before writing any cod
 6. Can this be one line? Make it one line.
 7. Only then: write the minimum code that works.
 
-The ladder runs after you understand the problem, not instead of it: read the task and the code it touches, trace the real flow end to end, then climb. Bug fix = root cause, not symptom: grep every caller of the function you touch and fix the shared function once.
+The ladder runs after you understand the problem, not instead of it: read the task and the code it touches, trace the real flow end to end, then climb. Bug fix = root cause, not symptom: grep every caller of the function you touch and fix the shared function once. For bug fixes, write or run a check that fails on the current code first (show the red) before fixing — a test that already passes before the change proves nothing.
 
 Never simplify away: input validation at trust boundaries, error handling that prevents data loss, security, accessibility, anything explicitly requested. Non-trivial logic leaves ONE runnable check behind.
