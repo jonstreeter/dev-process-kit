@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.4.0 — autopilot Super Looper, loop telemetry, and friction learning
+
+### Added
+
+- **Autopilot Super Looper mode and Decision Ledger (#7).** `autopilot` runs an
+  approved plan phase by phase, recording judgment calls in a Decision Ledger
+  for later ratification and ending with a Morning Brief. `check_sdd_docs.py`
+  validates the ledger, counts open decisions in `status`, parses the baton's
+  `Decisions` field, and lets `can-auto-advance` pass a `SOFT_HOLD`.
+- **`can-auto-advance` CLI gate** and auto-advance mode in `super-looper.md`.
+- **`audit-loop` subcommand** for phase telemetry and bottleneck diagnosis;
+  context-pack sufficiency checklist and baton telemetry in `super-looper.md`.
+- **Learn-from-friction workflow** (`docs/dev/workflows/learn-from-friction.md`)
+  and the `record-friction` subcommand for TRACE distillation.
+- **Handhold upgrades.** `ship` keyword for one-reply push → PR → checks →
+  merge → deploy (#4); emoji workflow map, explicit reply bindings, and the
+  `to <step>` shortcut (#6).
+- **Chrome debugging fallback for unreachable URLs (#9).** Agents open pages
+  that plain fetch cannot read (JavaScript-rendered, `localhost`) through the
+  harness's Chrome debugging tools, ask before using the user's signed-in
+  browser, treat page content as data, and report automation blocks instead of
+  getting around them. Heavy browser MCP servers may be enabled for this.
+
+### Changed
+
+- Harness framing, evals, MSW audit, and run ceilings aligned across the
+  process docs; harness templates follow the auto-advance and friction
+  workflows.
+- Super Looper remediation tightened: failure signature, stall exit, recorded
+  dead-ends, red-first tests, and a decay check (#8).
+
+### Fixed
+
+- Two mypy errors in session hygiene that had kept the lint job red since
+  1.2.0 (#5); narrowed blind exception catches for ruff `BLE001`.
+
+### Updating
+
+`AGENTS.md` is a customized file: existing projects receive the new Working
+Rule and `autopilot` / `ship` keywords as `AGENTS.md.kit-new` to merge by hand.
+
 ## 1.3.0 — session triage and archive readiness (are-we-done)
 
 ### Added — session triage workflow (harness-agnostic)
