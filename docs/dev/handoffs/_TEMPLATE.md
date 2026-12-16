@@ -34,3 +34,10 @@ Any root cause found along the way, especially one that has not been fixed
 yet. This is the section that stops the next session rediscovering it. If an
 escalation tripwire fired and the answer was "patch it anyway", record that
 decision here in one line.
+
+## Dead ends (do not retry)
+
+Approaches or hypotheses already tried and disproven, with the observed result
+(`expected` vs `saw`). Omit if none.
+
+- <approach tried> → <observed failure / why it does not work>.

@@ -39,7 +39,7 @@ before the plan can be marked `Done` or archived.
 
 - **Unit:** what to test and where.
 - **Integration:** cross-layer behavior to exercise.
-- **Evals & observable criteria:** deterministic assertions, golden outputs, or invariants from the spec feeding the phase worker's erify: check.
+- **Evals & observable criteria:** deterministic assertions, golden outputs, or invariants from the spec feeding the phase worker's `verify:` check.
 - **Manual / browser:** exact flow to drive (prefer Playwright for UI). See `docs/dev/workflows/verify.md`.
 
 ## Risks

@@ -97,7 +97,10 @@ Default is `mode: standard` when omitted from the `CONTEXT PACK`.
 - If acceptance requires an unlisted path, do not edit it. Return `HARD_BLOCK`
   so the conductor can repack ownership explicitly.
 - Remediation: if the pack says `remediation: yes`, fix only the attached
-  verification failure. Do not widen `files:`. Commit the fix as
+  `expected` vs `saw` verification failure without repeating any listed
+  `dead_ends:`. Do not widen `files:`. Never weaken, delete, or skip (`skip` /
+  `xfail`) existing or contract test assertions to get green — if the test
+  itself is wrong, return `HARD_BLOCK`. Commit the fix as
   `fix(scope): resolve verification failure`.
 - MSW invariant audit: before committing and writing the baton, audit the
   git diff and verification output against the pack's `acceptance:` criteria:
