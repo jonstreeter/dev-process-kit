@@ -52,6 +52,12 @@ directly targets them:
 - Start a fresh session (`/clear` or new chat) when switching tasks, after
   parking a branch, or after writing a handoff — `check_sdd_docs.py status`
   restores state without carrying prior task context.
+- When a URL cannot be read the normal way (web fetch fails, the page needs
+  a login, renders with JavaScript, blocks bots, or is on `localhost`), open it
+  through the Chrome debugging tools available to the harness (Chrome DevTools
+  MCP, `browsermcp`, or a Chrome extension bridge) before giving up or answering
+  from memory. Read only what the task needs; never type credentials the user
+  has not supplied for that purpose.
 - Every shipped file in `COPY`, `COPY_TREES`, `UI_TREES`, and `template/` must
   end with a single newline and contain no trailing whitespace
   (`test_shipped_files_pass_the_kits_own_fixers`).

@@ -50,9 +50,15 @@ directly targets them:
 - Start a fresh session (`/clear` or new chat) when switching tasks, after
   parking a branch, or after writing a handoff — `check_sdd_docs.py status`
   restores state without carrying prior task context.
+- When a URL cannot be read the normal way (web fetch fails, the page needs
+  a login, renders with JavaScript, blocks bots, or is on `localhost`), open it
+  through the Chrome debugging tools available to the harness (Chrome DevTools
+  MCP, `browsermcp`, or a Chrome extension bridge) before giving up or answering
+  from memory. Read only what the task needs; never type credentials the user
+  has not supplied for that purpose.
 - For UI flow changes, prefer CLI test runners (e.g. Playwright CLI) over
   reasoning alone; keep heavy interactive MCP servers (`browsermcp`) disabled
-  when not actively debugging UI.
+  when not actively debugging UI or reading a page that needs a browser.
 - Run the smallest relevant check first; broaden only when a change crosses
   component boundaries.
 
