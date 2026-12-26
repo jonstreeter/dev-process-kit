@@ -44,7 +44,7 @@ It must never change *what* you are told.
 
 ```bash
 mkdir my-app && cd my-app && git init
-git clone --depth 1 --branch v1.0.0 https://github.com/jonstreeter/dev-process-kit /tmp/dpk
+git clone --depth 1 --branch v1.4.0 https://github.com/jonstreeter/dev-process-kit /tmp/dpk
 python3 /tmp/dpk/bootstrap.py .            # add --with-ui if the project has a UI
 rm -rf /tmp/dpk
 ```
@@ -56,12 +56,51 @@ instead of `python3`, or `pwsh /tmp/dpk/bootstrap.ps1 .`.
 
 Or hand one prompt to any agent:
 
-> Clone tag v1.0.0 of https://github.com/jonstreeter/dev-process-kit into a temp
+> Clone tag v1.4.0 of https://github.com/jonstreeter/dev-process-kit into a temp
 > dir, run its bootstrap.py against this repo (with --with-ui if it has a UI), fill in the AGENTS.md placeholders for this
 > project, then read AGENTS.md and docs/dev/README.md and follow them from now
 > on.
 
 Add `--dry-run` to see what would change without writing anything.
+
+## Quick start — existing repo
+
+Paste this prompt into any coding agent opened in an existing repository. It
+installs the kit without clobbering existing config, adapts the templates to
+your stack, and runs a read-only audit of the codebase against the kit's
+principles (replace `v1.4.0` with a newer release tag if available):
+
+```text
+Add dev-process-kit (release tag v1.4.0 of https://github.com/jonstreeter/dev-process-kit) to this repository, adapt it to this project, and then run a read-only codebase audit against the kit's principles.
+
+1. Inspect the repository first
+   - Identify the tech stack, directory layout, entry points, and real build/test/lint/typecheck/deploy commands.
+   - Check whether the project has a UI (determines whether to pass --with-ui).
+   - Check for existing files the installer touches: AGENTS.md, CLAUDE.md, .claude/settings.json, .cursor/, .kilocode/, .roo/, .pre-commit-config.yaml, .github/workflows/, and docs/dev/.
+
+2. Install safely into this workfolder
+   - Clone tag v1.4.0 of https://github.com/jonstreeter/dev-process-kit into a temporary directory outside this repo.
+   - Run `bootstrap.py . --dry-run` (adding `--with-ui` if the project has a UI; use `python` on Windows or `python3` on macOS/Linux) and inspect what will be copied, merged, or skipped.
+   - Run `bootstrap.py .` (without `--force` so existing files are not overwritten) and delete the temporary clone when done.
+
+3. Adapt the kit to this project
+   - Fill in `AGENTS.md` (Repo Map, First Places To Look, Canonical Commands, Search Boundaries, Deployment Reminder) from the actual codebase. If the repo already had `AGENTS.md`, `CLAUDE.md`, or other agent rules, preserve project-specific facts: keep `AGENTS.md` lean, move longer domain/architecture prose into `docs/dev/project/` overlays, and keep `CLAUDE.md` and other harness adapters as thin pointers per `docs/dev/harnesses/README.md`.
+   - Fill in `docs/dev/workflows/verify.md` with the project's real typecheck, lint, and test commands.
+   - Wire the `project` job in `.github/workflows/sdd.yml` (or integrate cleanly with existing CI without duplicating or breaking it) and merge `.pre-commit-config.yaml` if one already existed.
+   - Populate `GUARDED` in `scripts/sdd_tripwire.py` with this project's real high-blast-radius / irreversible surfaces (auth, migrations, storage of record, public APIs/schemas, etc.).
+   - Leave `docs/dev/contracts.json` uncreated unless durable specs/ADRs already exist — do not invent authority for undocumented code.
+   - Verify the installation with `scripts/check_sdd_docs.py validate` and `scripts/check_sdd_docs.py status` (and run `pre-commit install` if `pre-commit` is installed).
+
+4. Audit the existing codebase (read-only — do not edit application code)
+   - Read `docs/dev/README.md`, `docs/dev/principles.md`, and the relevant review lenses in `docs/dev/reviewers/` (`architect`, `simplification-expert`, `code-reviewer`, plus `gui-ux-expert` and `accessibility-cognition-auditor` if `--with-ui` was installed).
+   - Examine the existing codebase and produce a concise Adoption & Architecture Audit covering:
+     a. Undocumented high-blast-radius surfaces: subsystems that would trip the escalation tripwire (auth, tenancy, persistence/migrations, public APIs/schemas, cross-module contracts) and should get baseline specs/ADRs and `contracts.json` entries before major changes.
+     b. Major misalignments with kit principles: structural/boundary issues, over-engineering or duplication failing the Ponytail ladder, invented/unauthoritative limits or magic thresholds, missing validation or error handling at trust boundaries, gaps in automated verification/CI, or conflicting harness rule files.
+     c. Prioritized adjustments going forward: group only necessary, high-leverage adjustments by SDD tier (Tier 1 patch, Tier 2 feature/plan, Tier 3 durable spec+plan), applying the MSW necessity test so nitpicks are excluded (list deliberately skipped items in one line each).
+
+5. Stop and report
+   - Summarize what was installed and adapted, show the `validate` and `status` results, present the audit report, and wait for my decision before starting any refactoring, specs, or plans.
+```
 
 ---
 
